@@ -149,7 +149,7 @@ export default function Wishes() {
     <>
       <section 
         id="wishes" 
-        className="min-h-screen w-screen left-1/2 -translate-x-1/2 relative overflow-hidden flex flex-col items-center justify-center py-20 bg-transparent"
+        className="min-h-screen w-screen left-1/2 -translate-x-1/2 relative z-10 overflow-hidden flex flex-col items-center justify-center py-20 bg-transparent"
       >
         {/* 
           REMOVED: The complex inline background image div.

@@ -11,7 +11,7 @@ const LandingPage = ({ onOpenInvitation }) => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="min-h-screen relative overflow-hidden flex items-center justify-center"
+          className="min-h-[100dvh] relative overflow-hidden flex items-center justify-center"
           style={{
             backgroundImage: "url('/images/landing_bg.jpg')",
             backgroundSize: "cover",

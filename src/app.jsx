@@ -2,7 +2,7 @@ import { useState, lazy, Suspense, useEffect } from "react";
 import { AnimatePresence } from "framer-motion";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Heart } from "lucide-react";
-import { useInvitation } from "@/features/invitation";
+import { useInvitation, preloadBackgroundImages } from "@/features/invitation";
 import { useAudio } from "@/hooks/use-audio";
 
 // Lazy load components
@@ -25,59 +25,11 @@ function App() {
     loop: config?.audio?.loop !== false,
   });
 
-  // --- BACKGROUND THEME MANAGER ---
+  // Preload & decode fixed background images while viewing LandingPage
   useEffect(() => {
-    if (!uid) return; // Don't run the observer on the "Coming Soon" page
-
-    if (!isInvitationOpen) {
-      document.body.classList.remove("theme-hero", "theme-wishes");
-      return;
-    }
-
-    document.body.classList.add("theme-hero");
-
-    const bgSections = ["hero", "wishes"];
-
-    const observerOptions = {
-      root: null,
-      rootMargin: "300px 0px 300px 0px", 
-      threshold: 0, 
-    };
-
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting && bgSections.includes(entry.target.id)) {
-          document.body.classList.remove("theme-hero", "theme-wishes");
-          document.body.classList.add(`theme-${entry.target.id}`);
-        }
-      });
-    }, observerOptions);
-
-    let checkInterval;
-    
-    const startObserving = () => {
-      const heroSection = document.getElementById("hero");
-      const wishesSection = document.getElementById("wishes");
-      
-      if (heroSection && wishesSection) {
-        observer.observe(heroSection);
-        observer.observe(wishesSection);
-        clearInterval(checkInterval);
-      }
-    };
-
-    checkInterval = setInterval(startObserving, 100);
-
-    const timeoutFallback = setTimeout(() => {
-      clearInterval(checkInterval);
-    }, 10000);
-
-    return () => {
-      observer.disconnect();
-      clearInterval(checkInterval);
-      clearTimeout(timeoutFallback);
-    };
-  }, [isInvitationOpen, uid]);
+    if (!uid || !config) return;
+    preloadBackgroundImages();
+  }, [uid, config]);
 
   const handleOpenInvitation = async () => {
     await audioControls.play();
@@ -156,7 +108,6 @@ function App() {
         <meta property="twitter:description" content={config.description} />
         <meta property="twitter:image" content={config.ogImage} />
         <link rel="icon" type="image/x-icon" href={config.favicon} />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0 viewport-fit=cover" />
         <meta name="theme-color" content="#ffffff" />
       </Helmet>
 

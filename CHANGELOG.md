@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Added Vite `/api` dev proxy (`vite.config.js`) and pointed `dev:server`/`server` scripts to `api/server.js` so local `/api/*` requests return JSON from Hono instead of `index.html`
+- Updated `AGENTS.md` to document the Vercel + Neon PostgreSQL stack, `.env.local` setup, and Vitest commands
 - Non-intrusive error handling that doesn't block UI interaction (5155c57)
 - Clear visual feedback for locked/unlocked name input states (afc8be6)
 

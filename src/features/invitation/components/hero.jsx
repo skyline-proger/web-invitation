@@ -124,7 +124,7 @@ export default function Hero() {
   return (
     <section
       id="hero"
-      className="w-full relative overflow-hidden bg-background/10 backdrop-blur-[3px]"
+      className="w-full relative z-10 overflow-hidden bg-background/10 backdrop-blur-[3px]"
     >
       <FloatingHearts />
       

@@ -9,8 +9,11 @@ export default function Location() {
   return (
     <>
       {/* Location section */}
-      {/* ADDED: bg-white to act as a solid curtain, and z-10 to stay on top */}
-      <section id="location" className="min-h-screen relative overflow-hidden bg-white z-10">
+      {/* Solid full-bleed white curtain so the fixed backdrop switches invisibly behind it */}
+      <section
+        id="location"
+        className="min-h-screen w-screen left-1/2 -translate-x-1/2 relative overflow-hidden bg-white z-10"
+      >
         <div className="container mx-auto px-4 py-20 relative z-10">
           {/* Section Header */}
           <motion.div
@@ -55,7 +58,7 @@ export default function Location() {
           </motion.div>
 
           {/* Location Content */}
-          <div className="max-w-6xl mx-auto grid md:grid-row-2 gap-8 items-center">
+          <div className="max-w-2xl mx-auto grid md:grid-row-2 gap-8 items-center">
             {/* Map Container */}
             <motion.div
               initial={{ opacity: 0, x: -50 }}

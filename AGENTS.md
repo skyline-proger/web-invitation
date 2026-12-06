@@ -1,4 +1,4 @@
-# AGENTS.md - AI Agent Guidelines for Sakeenah
+# AGENTS.md - AI Agent Guidelines for MyShaqyru.kz (Sakeenah)
 
 Guidelines for AI coding agents working in this repository.
 
@@ -75,46 +75,87 @@ Before starting any task:
 
 ## Project Overview
 
-Modern Islamic wedding invitation platform:
+Multi-tenant wedding invitation platform (`myshaqyru.kz`, customized from the Sakeenah template):
 
-- **Frontend**: React 18 + Vite 6 + Tailwind CSS
-- **Backend**: Hono 4 REST API running on Bun
-- **Database**: PostgreSQL with multi-tenant architecture
-- **Deployment**: Cloudflare Workers (edge deployment)
+- **Frontend**: React 18 + Vite 6 + Tailwind CSS (Kazakh UI, monochrome theme, fixed background transitions, served as an SPA)
+- **Backend**: Hono 4 REST API in `api/` (`api/index.js` as Vercel Serverless Function in production; `api/server.js` on Bun locally)
+- **Database**: Neon PostgreSQL with multi-tenant architecture (`pg` connection pool via `DATABASE_URL`)
+- **Deployment**: Vercel (`vercel.json` rewrites `/api/(.*)` to `/api/index.js` and `/(.*)` to `/index.html`)
+
+### URL Routing & Data Source
+
+- Root `/` (when no UID is in URL or `localStorage`) shows the Coming Soon page (`MyShaqury.kz`).
+- Invitations are opened via `/<uid>` (e.g., `/atyrau-toy-2026`) or legacy `/?uid=<uid>` with optional `?guest=<base64>`.
+- There is **no static fallback config** (`src/config/config.js` was removed); all invitation data is fetched from Neon PostgreSQL via `/api/invitation/:uid`.
+
+## Environment Variables
+
+Local development uses `.env.local` (gitignored via `*.local` and automatically loaded by both Bun and Vite). Do **not** rely on `.dev.vars` (legacy Cloudflare Wrangler file, ignored by Bun).
+
+| Variable              | Required | Scope    | Description                                                                                 |
+| --------------------- | -------- | -------- | ------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`        | **Yes**  | Backend  | Neon PostgreSQL connection string (`postgresql://...?sslmode=require`)                      |
+| `PORT`                | No       | Backend  | Local API server port (default: `3000`; `vite.config.js` `/api` proxy reads the same value) |
+| `VITE_API_URL`        | No       | Frontend | Optional API origin override; leave unset so `/api/*` uses Vite proxy locally & Vercel in prod |
+| `VITE_INVITATION_UID` | No       | Frontend | Optional default UID fallback; leave unset in prod so `/` renders the Coming Soon page      |
+
+Pull variables from Vercel into `.env.local`:
+
+```bash
+vercel env pull .env.local
+```
 
 ## Build, Lint, and Test Commands
 
 ### Development
 
 ```bash
-bun run dev           # Run both client (5173) and server (3000) concurrently
-bun run dev:client    # Start Vite dev server only
-bun run dev:server    # Start Hono API server only
+bun run dev           # Run Vite client (5173, proxies /api -> 3000) and Hono API server (api/server.js on 3000)
+bun run dev:client    # Start Vite dev server only (http://localhost:5173)
+bun run dev:server    # Start Hono API server only (bun api/server.js on http://localhost:3000)
 ```
 
 ### Build and Lint
 
 ```bash
-bun run build         # Production build with Vite
+bun run build         # Production build with Vite (outputs to dist/)
 bun run lint          # Run ESLint on all files
+bun run lint:fix      # Run ESLint with auto-fix
+bun run format        # Format files with Prettier
 bun run preview       # Preview production build locally
 ```
 
-### Deployment (Cloudflare Workers)
+### Deployment (Vercel + Neon PostgreSQL)
+
+Production is hosted on **Vercel** with **Neon PostgreSQL**:
+
+- `vercel.json` routes `/api/(.*)` to `/api/index.js` (Hono app) and all other routes to `/index.html` (SPA fallback).
+- Production environment variables (`DATABASE_URL`) are configured in the Vercel project dashboard.
+- Pushing to the connected Git branch deploys automatically, or deploy manually with Vercel CLI:
 
 ```bash
-bun run deploy        # Build and deploy to Cloudflare Workers
-bun run cf:dev        # Test with Cloudflare Workers runtime locally
+vercel                # Preview deployment
+vercel --prod         # Production deployment
+vercel dev            # Run full Vercel local emulation (optional alternative to bun run dev)
 ```
 
-### Testing
+> **Note:** Legacy `deploy`, `cf:dev`, `cf:deploy`, and `cf:tail` scripts in `package.json` are unused remnants from the original Cloudflare Workers template.
 
-**No test framework currently implemented.** When adding tests:
+### Testing (Vitest)
 
-- Use Vitest (recommended for Vite projects)
+Vitest is configured via `vitest.config.js`:
+
+```bash
+bun run test          # Run all unit and E2E tests (mocked DB)
+bun run test:watch    # Run Vitest in watch mode
+bun run test:unit     # Run unit tests (src/server/**/*.spec.js)
+bun run test:e2e      # Run API E2E tests (e2e/**/*.e2e.spec.js)
+bun run test:coverage # Run tests with V8 coverage report
+bunx vitest run path/to/file.spec.js  # Run a single test file
+```
+
 - Co-locate unit tests with source: `*.spec.js`, integration: `*.integration.spec.js`
-- E2E tests go in `/e2e` directory
-- Run single test: `bunx vitest run path/to/file.spec.js`
+- E2E tests live in `/e2e`
 
 ## Code Style Guidelines
 
@@ -240,29 +281,43 @@ api.post(
 **Feature-based organization for scalability** (vertical slices over horizontal layers):
 
 ```
+api/                             # Active Backend API (Hono — Vercel prod & local dev)
+├── features/                    # Feature-based API routes
+│   ├── invitation/              # GET /api/invitation/:uid
+│   │   ├── routes.js
+│   │   └── index.js
+│   └── wishes/                  # CRUD /api/:uid/wishes
+│       ├── routes.js
+│       └── index.js
+├── lib/
+│   └── db-client.js             # Neon PostgreSQL Pool helper (reads process.env.DATABASE_URL)
+├── db/                          # SQL schema & migrations
+│   ├── index.js
+│   ├── schema.sql.example
+│   └── migrations/
+├── index.js                     # Hono app entry (Vercel Serverless Function target)
+├── server.js                    # Local Node/Bun HTTP server entry (port 3000)
+└── schemas.js                   # Zod validation schemas
+
 src/
 ├── features/                    # Business features (vertical slices)
 │   ├── invitation/              # Core invitation display & state
 │   │   ├── components/          # Feature-specific components
-│   │   │   ├── hero.jsx         # Hero section with couple info
+│   │   │   ├── hero.jsx         # Hero section with couple info & countdown
 │   │   │   ├── landing-page.jsx # Entry page with invitation open
 │   │   │   └── main-content.jsx # Main invitation content wrapper
 │   │   ├── hooks/
-│   │   │   └── use-config.js    # Config fetching hook
-│   │   ├── invitation-context.jsx  # Global invitation state
+│   │   │   └── use-config.js    # Config accessor hook (DB-only, no static fallback)
+│   │   ├── invitation-context.jsx  # Global invitation state & URL/localStorage UID sync
 │   │   └── index.js             # Public exports
 │   ├── wishes/                  # Guest wishes/RSVP
 │   │   ├── components/
-│   │   │   └── wishes.jsx       # Wishes form and list
+│   │   │   └── wishes.jsx       # Wishes marquee, modal, and RSVP form
 │   │   └── index.js
 │   ├── events/                  # Wedding events/agenda
 │   │   ├── components/
-│   │   │   ├── events.jsx       # Events section
-│   │   │   └── events-card.jsx  # Event card with calendar
-│   │   └── index.js
-│   ├── gifts/                   # Gift registry
-│   │   ├── components/
-│   │   │   └── gifts.jsx        # Bank accounts display
+│   │   │   ├── events.jsx       # Inverted dark events section
+│   │   │   └── events-card.jsx  # Timeline event cards with Google Calendar modal
 │   │   └── index.js
 │   └── location/                # Venue and maps
 │       ├── components/
@@ -272,38 +327,27 @@ src/
 │   ├── ui/                      # Reusable primitives (shadcn/ui)
 │   │   └── marquee.jsx
 │   └── layout/                  # Layout components
-│       ├── layout.jsx           # App layout wrapper
-│       ├── bottom-bar.jsx       # Navigation bar
+│       ├── layout.jsx           # App layout wrapper & audio controls
+│       ├── bottom-bar.jsx       # Fixed bottom navigation bar
 │       └── index.js
+├── hooks/
+│   └── use-audio.js             # Audio playback hook
 ├── lib/                         # Shared utilities
 │   ├── utils.js                 # cn() helper for Tailwind
-│   ├── api.js                   # API client functions
-│   ├── base64.js                # Base64 encoding
-│   ├── format-event-date.js     # Date formatting
-│   └── invitation-storage.js    # localStorage helpers
-├── services/                    # API service layer
-│   └── api.js                   # HTTP client for backend
-├── config/                      # Static configuration
-│   └── config.js                # Fallback/default config
-├── server/                      # Backend API (Hono)
-│   ├── features/                # Feature-based routes
-│   │   ├── invitation/          # Invitation API routes
-│   │   │   ├── routes.js        # GET /api/invitation/:uid
-│   │   │   └── index.js
-│   │   └── wishes/              # Wishes API routes
-│   │       ├── routes.js        # CRUD /api/:uid/wishes
-│   │       └── index.js
-│   ├── lib/                     # Shared server utilities
-│   │   └── db-client.js         # Database connection helper
-│   ├── db/                      # Database layer
-│   │   ├── index.js             # PostgreSQL connection
-│   │   └── migrations/          # SQL migrations
-│   ├── index.js                 # Hono app (CF Workers entry)
-│   ├── server.js                # Node.js/Bun server entry
-│   └── schemas.js               # Zod validation schemas
-├── app.jsx                      # Root app component
+│   ├── api.js                   # Lightweight API helper
+│   ├── base64.js                # Base64 encoding for guest names
+│   ├── format-event-date.js     # Date formatting (Asia/Almaty, Kazakh months/days)
+│   └── invitation-storage.js    # localStorage helpers (30-day TTL)
+├── services/                    # Active API service layer
+│   └── api.js                   # HTTP client for /api/* endpoints
+├── server/                      # Legacy backend copy (currently targeted by Vitest specs)
+├── app.jsx                      # Root app component (Coming Soon, background observer, views)
 ├── main.jsx                     # React entry point
-└── index.css                    # Global styles
+└── index.css                    # Global styles & fixed background themes
+
+vercel.json                      # Vercel rewrites (/api/* -> /api/index.js, /* -> /index.html)
+vite.config.js                   # Vite config with /api proxy to local Hono server
+functions/                       # Unused legacy Cloudflare Pages Functions remnant
 ```
 
 ### Feature Module Pattern
