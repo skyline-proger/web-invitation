@@ -9,6 +9,7 @@ import {
   hasInvitationData,
 } from "@/lib/invitation-storage";
 import { safeBase64 } from "@/lib/base64";
+import { isDemoUid } from "@/templates/registry";
 
 const InvitationContext = createContext(null);
 
@@ -113,29 +114,35 @@ export function InvitationProvider({ children }) {
       }
     }
 
-    // Clean URL ONLY if there are query parameters that need hiding
-    if (urlParams.has("guest") || urlParams.has("uid")) {
-      if (hasInvitationData()) {
+    const isDemo = isDemoUid(invitationUid);
+    const shouldStripTemplate = !isDemo && urlParams.has("template");
+
+    // Clean URL if there are query parameters that need hiding or stripping
+    if (urlParams.has("guest") || urlParams.has("uid") || shouldStripTemplate) {
+      if (hasInvitationData() || shouldStripTemplate) {
         // If they used the legacy `?uid=XYZ` on the root domain, promote it to a clean path `/XYZ`
         let targetPath = location.pathname;
         if (targetPath === "/" && uidParam) {
           targetPath = `/${uidParam}`;
         }
 
-        // Preserve non-sensitive preview parameters such as `?template=<id>`
+        // Preserve `?template=<id>` ONLY for demo invitations (`demo` or `demo-*`)
         const preservedParams = new URLSearchParams(urlParams);
         preservedParams.delete("guest");
         preservedParams.delete("uid");
+        if (!isDemo) {
+          preservedParams.delete("template");
+        }
         const remainingQuery = preservedParams.toString();
         const nextUrl = remainingQuery
           ? `${targetPath}?${remainingQuery}`
           : targetPath;
 
-        // Replace state: update URL while stripping hidden parameters
+        // Replace state: update URL while stripping hidden/disallowed parameters
         window.history.replaceState({}, "", nextUrl);
       }
     }
-  }, [location.pathname, location.search, navigate]);
+  }, [invitationUid, location.pathname, location.search, navigate]);
 
   const {
     data: config,

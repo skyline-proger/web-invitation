@@ -1,17 +1,20 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 
+export const DEFAULT_AUDIO_SRC =
+  "https://ia600506.us.archive.org/17/items/leberch-invitation-wedding-375839/leberch-invitation-wedding-375839.mp3";
+
 /**
  * Custom hook for managing audio playback.
  * Designed to work with browser autoplay policies by starting
  * audio during user interaction (e.g., button click).
  *
  * @param {Object} options - Audio configuration options
- * @param {string} options.src - Audio source URL
+ * @param {string|null} options.src - Audio source URL
  * @param {boolean} options.loop - Whether to loop the audio
  * @returns {Object} Audio state and controls
  */
 export function useAudio(options = {}) {
-  const { src = "/audio/fulfilling-humming.mp3", loop = true } = options;
+  const { src = DEFAULT_AUDIO_SRC, loop = true } = options;
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isReady, setIsReady] = useState(false);
@@ -20,9 +23,18 @@ export function useAudio(options = {}) {
 
   // Initialize audio element
   useEffect(() => {
-    audioRef.current = new Audio(src);
-    audioRef.current.loop = loop;
-    audioRef.current.preload = "auto";
+    if (!src) {
+      setIsReady(false);
+      setIsPlaying(false);
+      return undefined;
+    }
+
+    const audio = new Audio(src);
+    audio.loop = loop;
+    audio.preload = "auto";
+    audioRef.current = audio;
+    setIsReady(false);
+    setIsPlaying(false);
 
     const handleCanPlay = () => setIsReady(true);
     const handlePlay = () => {
@@ -30,17 +42,24 @@ export function useAudio(options = {}) {
       wasPlayingRef.current = true;
     };
     const handlePause = () => setIsPlaying(false);
+    const handleError = () => {
+      console.error("Audio failed to load:", src, audio.error?.message || "");
+      setIsPlaying(false);
+      setIsReady(false);
+    };
 
-    audioRef.current.addEventListener("canplaythrough", handleCanPlay);
-    audioRef.current.addEventListener("play", handlePlay);
-    audioRef.current.addEventListener("pause", handlePause);
+    audio.addEventListener("canplaythrough", handleCanPlay);
+    audio.addEventListener("play", handlePlay);
+    audio.addEventListener("pause", handlePause);
+    audio.addEventListener("error", handleError);
 
     return () => {
-      if (audioRef.current) {
-        audioRef.current.removeEventListener("canplaythrough", handleCanPlay);
-        audioRef.current.removeEventListener("play", handlePlay);
-        audioRef.current.removeEventListener("pause", handlePause);
-        audioRef.current.pause();
+      audio.removeEventListener("canplaythrough", handleCanPlay);
+      audio.removeEventListener("play", handlePlay);
+      audio.removeEventListener("pause", handlePause);
+      audio.removeEventListener("error", handleError);
+      audio.pause();
+      if (audioRef.current === audio) {
         audioRef.current = null;
       }
     };

@@ -3,7 +3,7 @@
  */
 
 import {
-  PUBLIC_STATS_DEMO_UID,
+  isPublicStatsDemoUid,
   RATE_LIMIT_MAX_SUBMISSIONS,
   RATE_LIMIT_WINDOW_MINUTES,
   computeSubmitterHash,
@@ -191,7 +191,7 @@ async function resolveHostInvitation(pool, uid) {
 
 /**
  * Resolve and authorize host stats/guests access for an invitation.
- * Public demo (`uid === "demo"`) bypasses token verification.
+ * Public demos (`uid === "demo"` or `uid.startsWith("demo-")`) bypass token verification.
  * @param {import('pg').Pool} pool
  * @param {string} uid
  * @param {string} [accessKey]
@@ -208,7 +208,7 @@ async function authorizeHostAccess(pool, uid, accessKey = "") {
   }
 
   if (
-    uid !== PUBLIC_STATS_DEMO_UID &&
+    !isPublicStatsDemoUid(uid) &&
     !verifyStatsToken(accessKey, invitation.stats_token)
   ) {
     return {

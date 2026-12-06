@@ -3,7 +3,7 @@ import { Routes, Route, useLocation } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Heart, Loader2 } from "lucide-react";
 import { InvitationProvider, useInvitation } from "@/features/invitation";
-import { useAudio } from "@/hooks/use-audio";
+import { useAudio, DEFAULT_AUDIO_SRC } from "@/hooks/use-audio";
 import { resolveTemplateId, getTemplateEntry } from "@/templates";
 
 const HostStatsPage = lazy(
@@ -16,19 +16,20 @@ function PublicInvitationApp() {
   const { uid, config, isLoading, error } = useInvitation();
 
   const audioControls = useAudio({
-    src: config?.audio?.src || "/audio/fulfilling-humming.mp3",
+    src: config ? config.audio?.src || DEFAULT_AUDIO_SRC : null,
     loop: config?.audio?.loop !== false,
   });
 
   const activeTemplateId = resolveTemplateId({
+    uid,
     invitationTemplateId: config?.template_id,
     search: location.search,
   });
   const templateEntry = getTemplateEntry(activeTemplateId);
   const ActiveTemplate = templateEntry.Component;
 
-  const handleOpenInvitation = async () => {
-    await audioControls.play();
+  const handleOpenInvitation = () => {
+    audioControls.play();
     setIsInvitationOpen(true);
   };
 

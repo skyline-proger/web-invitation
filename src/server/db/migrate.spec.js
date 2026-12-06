@@ -87,7 +87,8 @@ describe("db migration runner & SQL scripts", () => {
     const summary = await runDemoSeed(mockClient, DEFAULT_DEMO_SEED_PATH);
 
     expect(mockClient.query).toHaveBeenCalledTimes(2);
-    expect(mockClient.query.mock.calls[0][0]).toContain("atyrau-toy-2026");
+    expect(mockClient.query.mock.calls[0][0]).toContain("'demo-uzatu'");
+    expect(mockClient.query.mock.calls[0][0]).toContain("'demo-sundet'");
     expect(summary).toEqual({
       uid: "demo",
       is_active: true,
@@ -99,9 +100,10 @@ describe("db migration runner & SQL scripts", () => {
     const demoSql = await readFile(DEFAULT_DEMO_SEED_PATH, "utf8");
     expect(demoSql).toContain("BEGIN;");
     expect(demoSql).toContain("COMMIT;");
-    expect(demoSql).toContain("ON CONFLICT (uid) DO NOTHING");
+    expect(demoSql).toContain("ON CONFLICT (uid) DO UPDATE");
     expect(demoSql).toContain("'classic-floral'");
-    expect(demoSql).toContain("IF demo_agenda_count = 0");
-    expect(demoSql).not.toContain("INSERT INTO wishes");
+    expect(demoSql).toContain("'kazakh-royal'");
+    expect(demoSql).toContain("'minimal-editorial'");
+    expect(demoSql).toContain("INSERT INTO wishes");
   });
 });

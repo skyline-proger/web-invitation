@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   DEFAULT_TEMPLATE_ID,
   SUPPORTED_TEMPLATE_IDS,
+  isDemoUid,
   isValidTemplateId,
   getTemplateOverrideFromSearch,
   resolveTemplateId,
@@ -40,9 +41,17 @@ describe("template registry resolution", () => {
     );
   });
 
-  it("prioritizes valid ?template= query override over invitation.template_id", () => {
+  it("allows valid ?template= query override ONLY for demo and demo-* UIDs", () => {
+    expect(isDemoUid("demo")).toBe(true);
+    expect(isDemoUid("demo-uzatu")).toBe(true);
+    expect(isDemoUid("demo-sundet")).toBe(true);
+    expect(isDemoUid("atyrau-toy-2026")).toBe(false);
+    expect(isDemoUid("demo2")).toBe(false);
+    expect(isDemoUid(null)).toBe(false);
+
     expect(
       resolveTemplateId({
+        uid: "demo",
         invitationTemplateId: "classic-floral",
         search: "?template=kazakh-royal",
       }),
@@ -50,6 +59,7 @@ describe("template registry resolution", () => {
 
     expect(
       resolveTemplateId({
+        uid: "demo-uzatu",
         invitationTemplateId: "kazakh-royal",
         search: "?guest=abc&template=minimal-editorial",
       }),
@@ -57,10 +67,36 @@ describe("template registry resolution", () => {
 
     expect(
       resolveTemplateId({
+        uid: "demo-sundet",
         invitationTemplateId: "minimal-editorial",
         search: "?template=CLASSIC-FLORAL",
       }),
     ).toBe("classic-floral");
+  });
+
+  it("ignores ?template= query override for regular client UIDs", () => {
+    expect(
+      resolveTemplateId({
+        uid: "atyrau-toy-2026",
+        invitationTemplateId: "classic-floral",
+        search: "?template=kazakh-royal",
+      }),
+    ).toBe("classic-floral");
+
+    expect(
+      resolveTemplateId({
+        uid: "demo2",
+        invitationTemplateId: "kazakh-royal",
+        search: "?template=minimal-editorial",
+      }),
+    ).toBe("kazakh-royal");
+
+    expect(
+      resolveTemplateId({
+        invitationTemplateId: "minimal-editorial",
+        search: "?template=classic-floral",
+      }),
+    ).toBe("minimal-editorial");
   });
 
   it("ignores unknown ?template= override and falls back to invitation.template_id or classic-floral", () => {

@@ -8,6 +8,23 @@ export const RATE_LIMIT_MAX_SUBMISSIONS = 5;
 export const RATE_LIMIT_WINDOW_MINUTES = 15;
 export const PUBLIC_STATS_DEMO_UID = "demo";
 
+/**
+ * Check whether an invitation UID is a public demo preview (`demo` or `demo-*`).
+ * Demo invitations bypass `stats_token` verification on host stats/guests endpoints.
+ * @param {unknown} uid
+ * @returns {boolean}
+ */
+export function isPublicStatsDemoUid(uid) {
+  if (typeof uid !== "string") {
+    return false;
+  }
+  const normalized = uid.trim().toLowerCase();
+  return (
+    normalized === PUBLIC_STATS_DEMO_UID ||
+    normalized.startsWith(`${PUBLIC_STATS_DEMO_UID}-`)
+  );
+}
+
 const IDEMPOTENCY_KEY_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
 
 /**

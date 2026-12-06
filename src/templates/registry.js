@@ -78,20 +78,37 @@ export function getTemplateOverrideFromSearch(search) {
 }
 
 /**
+ * Check whether an invitation UID is a demo preview (`demo` or `demo-*`).
+ * Only demo invitations allow switching templates via `?template=<id>`.
+ * @param {unknown} uid
+ * @returns {boolean}
+ */
+export function isDemoUid(uid) {
+  if (typeof uid !== "string") {
+    return false;
+  }
+  const normalized = uid.trim().toLowerCase();
+  return normalized === "demo" || normalized.startsWith("demo-");
+}
+
+/**
  * Resolve the active template ID using strict precedence:
- * 1. Valid `?template=<id>` query parameter override (live demo preview)
+ * 1. Valid `?template=<id>` query parameter override (ONLY when `uid` is `demo` or `demo-*`)
  * 2. Valid `invitation.template_id` from GET /api/invitation/:uid
  * 3. Safe fallback to `classic-floral`
  *
- * @param {{ invitationTemplateId?: string | null, search?: string | null }} [options]
+ * @param {{ invitationTemplateId?: string | null, search?: string | null, uid?: string | null }} [options]
  * @returns {string}
  */
 export function resolveTemplateId(options = {}) {
-  const { invitationTemplateId = null, search = "" } = options || {};
+  const { invitationTemplateId = null, search = "", uid = null } =
+    options || {};
 
-  const queryOverride = getTemplateOverrideFromSearch(search);
-  if (queryOverride && isValidTemplateId(queryOverride)) {
-    return queryOverride;
+  if (isDemoUid(uid)) {
+    const queryOverride = getTemplateOverrideFromSearch(search);
+    if (queryOverride && isValidTemplateId(queryOverride)) {
+      return queryOverride;
+    }
   }
 
   const fromInvitation = normalizeTemplateId(invitationTemplateId);

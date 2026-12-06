@@ -356,5 +356,35 @@ describe("wishes routes", () => {
       expect(validKeyStats.ok).toBe(true);
       expect(validKeyStats.status).toBe(200);
     });
+
+    it("allows keyless stats access for demo-uzatu and demo-sundet while blocking non-demo UIDs", async () => {
+      const mockPool = createMockPool({
+        "FROM invitations": {
+          rows: [
+            {
+              id: MOCK_INVITATION_ID,
+              uid: "demo-uzatu",
+              stats_token: MOCK_STATS_TOKEN,
+            },
+          ],
+        },
+        attending_adults: { rows: [createMockStats()] },
+      });
+
+      const uzatuStats = await getStatsForUid(mockPool, "demo-uzatu");
+      expect(uzatuStats.ok).toBe(true);
+      expect(uzatuStats.status).toBe(200);
+
+      const sundetStats = await getStatsForUid(mockPool, "demo-sundet");
+      expect(sundetStats.ok).toBe(true);
+      expect(sundetStats.status).toBe(200);
+
+      const lookalikeStats = await getStatsForUid(mockPool, "demo2");
+      expect(lookalikeStats).toMatchObject({
+        ok: false,
+        status: 403,
+        error: "Invalid or missing stats access key",
+      });
+    });
   });
 });
