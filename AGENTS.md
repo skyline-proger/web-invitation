@@ -78,7 +78,7 @@ Before starting any task:
 Multi-tenant wedding invitation platform (`myshaqyru.kz`, customized from the Sakeenah template):
 
 - **Frontend**: React 18 + Vite 6 + Tailwind CSS (Kazakh UI, monochrome theme, fixed background transitions, served as an SPA)
-- **Backend**: Hono 4 REST API in `api/` (`api/index.js` as Vercel Serverless Function in production; `api/server.js` on Bun locally)
+- **Backend**: Hono 4 REST API in `src/server/` (`api/index.js` as the single Vercel Serverless Function entrypoint in production; `src/server/server.js` on Bun locally)
 - **Database**: Neon PostgreSQL with multi-tenant architecture (`pg` connection pool via `DATABASE_URL`)
 - **Deployment**: Vercel (`vercel.json` rewrites `/api/(.*)` to `/api/index.js` and `/(.*)` to `/index.html`)
 
@@ -110,9 +110,9 @@ vercel env pull .env.local
 ### Development
 
 ```bash
-bun run dev           # Run Vite client (5173, proxies /api -> 3000) and Hono API server (api/server.js on 3000)
+bun run dev           # Run Vite client (5173, proxies /api -> 3000) and Hono API server (src/server/server.js on 3000)
 bun run dev:client    # Start Vite dev server only (http://localhost:5173)
-bun run dev:server    # Start Hono API server only (bun api/server.js on http://localhost:3000)
+bun run dev:server    # Start Hono API server only (bun src/server/server.js on http://localhost:3000)
 ```
 
 ### Build and Lint
@@ -281,25 +281,27 @@ api.post(
 **Feature-based organization for scalability** (vertical slices over horizontal layers):
 
 ```
-api/                             # Active Backend API (Hono — Vercel prod & local dev)
-├── features/                    # Feature-based API routes
-│   ├── invitation/              # GET /api/invitation/:uid
-│   │   ├── routes.js
-│   │   └── index.js
-│   └── wishes/                  # CRUD /api/:uid/wishes
-│       ├── routes.js
-│       └── index.js
-├── lib/
-│   └── db-client.js             # Neon PostgreSQL Pool helper (reads process.env.DATABASE_URL)
-├── db/                          # SQL schema & migrations
-│   ├── index.js
-│   ├── schema.sql.example
-│   └── migrations/
-├── index.js                     # Hono app entry (Vercel Serverless Function target)
-├── server.js                    # Local Node/Bun HTTP server entry (port 3000)
-└── schemas.js                   # Zod validation schemas
+api/
+└── index.js                     # Single Vercel Serverless Function entrypoint (re-exports src/server/index.js)
 
 src/
+├── server/                      # Backend API (Hono — Vercel prod & local dev)
+│   ├── features/                # Feature-based API routes
+│   │   ├── invitation/          # GET /api/invitation/:uid
+│   │   │   ├── routes.js
+│   │   │   └── index.js
+│   │   └── wishes/              # CRUD /api/:uid/wishes
+│   │       ├── routes.js
+│   │       └── index.js
+│   ├── lib/
+│   │   └── db-client.js         # Neon PostgreSQL Pool helper (reads process.env.DATABASE_URL)
+│   ├── db/                      # SQL schema & migrations
+│   │   ├── index.js
+│   │   ├── schema.sql.example
+│   │   └── migrations/
+│   ├── index.js                 # Hono app definition
+│   ├── server.js                # Local Node/Bun HTTP server entry (port 3000)
+│   └── schemas.js               # Zod validation schemas
 ├── features/                    # Business features (vertical slices)
 │   ├── invitation/              # Core invitation display & state
 │   │   ├── components/          # Feature-specific components
@@ -340,7 +342,6 @@ src/
 │   └── invitation-storage.js    # localStorage helpers (30-day TTL)
 ├── services/                    # Active API service layer
 │   └── api.js                   # HTTP client for /api/* endpoints
-├── server/                      # Legacy backend copy (currently targeted by Vitest specs)
 ├── app.jsx                      # Root app component (Coming Soon, background observer, views)
 ├── main.jsx                     # React entry point
 └── index.css                    # Global styles & fixed background themes

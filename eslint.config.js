@@ -56,7 +56,7 @@ export default [
 
   // Backend: Hono server and Node.js code
   {
-    files: ["src/server/**/*.js"],
+    files: ["src/server/**/*.js", "api/**/*.js"],
     ignores: ["src/server/**/*.spec.js"],
     languageOptions: {
       ecmaVersion: 2022,

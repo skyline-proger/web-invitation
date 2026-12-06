@@ -1,6 +1,6 @@
-import pg from 'pg'
+import pg from "pg";
 
-const { Pool } = pg
+const { Pool } = pg;
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -10,15 +10,15 @@ const pool = new Pool({
   // database: process.env.DB_NAME || 'sakeenah',
   // user: process.env.DB_USER || 'postgres',
   // password: process.env.DB_PASSWORD || 'postgres',
-})
+});
 
 // Test connection
-pool.query('SELECT NOW()', (err, res) => {
+pool.query("SELECT NOW()", (err, res) => {
   if (err) {
-    console.error('❌ Database connection failed:', err.message)
+    console.error("❌ Database connection failed:", err.message);
   } else {
-    console.log('✅ Database connected at:', res.rows[0].now)
+    console.log("✅ Database connected at:", res.rows[0].now);
   }
-})
+});
 
-export default pool
+export default pool;
