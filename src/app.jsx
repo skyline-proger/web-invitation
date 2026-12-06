@@ -5,6 +5,7 @@ import { Heart, Loader2 } from "lucide-react";
 import { InvitationProvider, useInvitation } from "@/features/invitation";
 import { useAudio, DEFAULT_AUDIO_SRC } from "@/hooks/use-audio";
 import { resolveTemplateId, getTemplateEntry } from "@/templates";
+import ShowcaseLandingPage from "@/pages/landing-page";
 
 const HostStatsPage = lazy(
   () => import("@/features/stats/components/host-stats-page"),
@@ -82,6 +83,9 @@ function PublicInvitationApp() {
     );
   }
 
+  const currentUrl =
+    typeof window !== "undefined" ? window.location.href : "";
+
   return (
     <>
       <Helmet>
@@ -99,12 +103,12 @@ function PublicInvitationApp() {
         <meta httpEquiv="Pragma" content="no-cache" />
         <meta httpEquiv="Expires" content="0" />
         <meta property="og:type" content="website" />
-        <meta property="og:url" content={window.location.href} />
+        <meta property="og:url" content={currentUrl} />
         <meta property="og:title" content={config.title} />
         <meta property="og:description" content={config.description} />
         <meta property="og:image" content={config.ogImage} />
         <meta property="twitter:card" content="summary_large_image" />
-        <meta property="twitter:url" content={window.location.href} />
+        <meta property="twitter:url" content={currentUrl} />
         <meta property="twitter:title" content={config.title} />
         <meta property="twitter:description" content={config.description} />
         <meta property="twitter:image" content={config.ogImage} />
@@ -136,20 +140,44 @@ function PublicInvitationApp() {
   );
 }
 
+function RootRoute() {
+  const location = useLocation();
+  const legacyUid = new URLSearchParams(location.search).get("uid");
+
+  if (legacyUid && legacyUid.trim()) {
+    return (
+      <InvitationProvider>
+        <PublicInvitationApp />
+      </InvitationProvider>
+    );
+  }
+
+  return <ShowcaseLandingPage />;
+}
+
+const statsFallback = (
+  <div className="min-h-screen w-full bg-[#F7F6F2] flex items-center justify-center text-stone-500">
+    <Loader2 className="w-7 h-7 animate-spin" />
+  </div>
+);
+
 function App() {
   return (
     <HelmetProvider>
       <Routes>
+        <Route path="/" element={<RootRoute />} />
         <Route
           path="/:uid/stats"
           element={
-            <Suspense
-              fallback={
-                <div className="min-h-screen w-full bg-[#F7F6F2] flex items-center justify-center text-stone-500">
-                  <Loader2 className="w-7 h-7 animate-spin" />
-                </div>
-              }
-            >
+            <Suspense fallback={statsFallback}>
+              <HostStatsPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/:uid/guests"
+          element={
+            <Suspense fallback={statsFallback}>
               <HostStatsPage />
             </Suspense>
           }
