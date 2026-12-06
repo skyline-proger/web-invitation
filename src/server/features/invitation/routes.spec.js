@@ -58,6 +58,8 @@ describe("invitation routes", () => {
     expect(json.data.template_id).toBe("classic-floral");
     expect(json.data.is_active).toBe(true);
     expect(json.data.event_date).toBe("2026-06-20");
+    // Private host stats token must never leak in public invitation payload
+    expect(json.data.stats_token).toBeUndefined();
     // Backward-compatible flat fields
     expect(json.data.groomName).toBe("Бауыржан");
     expect(json.data.brideName).toBe("Айзере");

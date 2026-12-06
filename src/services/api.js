@@ -105,16 +105,52 @@ export async function deleteWish(uid, wishId) {
 /**
  * Get attendance and family headcount statistics
  * @param {string} uid - Invitation UID
+ * @param {string} [key] - Optional per-invitation stats access key
  * @returns {Promise<object>} Response with stats data
  */
-export async function fetchAttendanceStats(uid) {
-  const response = await fetch(`${API_URL}/api/${uid}/stats`);
+export async function fetchAttendanceStats(uid, key) {
+  const url = new URL(`${API_URL}/api/${uid}/stats`, window.location.origin);
+  if (key) {
+    url.searchParams.set("key", key);
+  }
+
+  const response = await fetch(url);
   const json = await parseJsonSafe(response);
 
   if (!response.ok) {
     throw createApiError(response, json, "Failed to fetch stats");
   }
   return json.data || json;
+}
+
+/**
+ * Fetch full guest/RSVP list for hosts (includes private wishes)
+ * @param {string} uid - Invitation UID
+ * @param {{ key?: string, limit?: number, offset?: number, status?: string }} [options]
+ * @returns {Promise<{ data: Array, pagination: object | null }>}
+ */
+export async function fetchHostGuests(uid, options = {}) {
+  const { key, limit = 500, offset = 0, status } = options;
+  const url = new URL(`${API_URL}/api/${uid}/guests`, window.location.origin);
+  url.searchParams.set("limit", String(limit));
+  url.searchParams.set("offset", String(offset));
+  if (key) {
+    url.searchParams.set("key", key);
+  }
+  if (status) {
+    url.searchParams.set("status", status);
+  }
+
+  const response = await fetch(url);
+  const json = await parseJsonSafe(response);
+
+  if (!response.ok) {
+    throw createApiError(response, json, "Failed to fetch guest list");
+  }
+  return {
+    data: Array.isArray(json.data) ? json.data : [],
+    pagination: json.pagination || null,
+  };
 }
 
 /**

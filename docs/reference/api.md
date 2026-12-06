@@ -33,8 +33,8 @@ Creates a family-aware wish/RSVP. Supports canonical fields and legacy aliases (
 | `guest_name` / `name` | Required, trimmed, 1–100 chars (case-insensitive unique per invitation -> `409 DUPLICATE_WISH`) |
 | `message` | Required, trimmed, 1–500 chars |
 | `attendance_status` / `attendance` | `ATTENDING`, `NOT_ATTENDING`, or `MAYBE` (default: `MAYBE`) |
-| `adults_count` | Integer `0–20` (default: `1`, or `0` when `NOT_ATTENDING`) |
-| `children_count` | Integer `0–20` (default: `0`) |
+| `adults_count` | Integer `0–20` (default: `1`; coerced to `0` when `NOT_ATTENDING`) |
+| `children_count` | Integer `0–20` (default: `0`; coerced to `0` when `NOT_ATTENDING`) |
 | `is_public` | Boolean (default: `true`) |
 | `idempotency_key` (or `X-Idempotency-Key` header) | Optional `8–64` alphanumeric/`-`/`_` token; duplicate replays return `200` with the existing row |
 
@@ -50,7 +50,17 @@ Deletes a wish by numeric `id` scoped to `:uid` (admin operation).
 
 ### GET `/api/:uid/stats`
 
-Returns RSVP counts (including private RSVPs) and family headcounts: `attending`, `not_attending`, `maybe`, `total`, `attending_adults`, `attending_children`, `attending_guests`.
+Returns RSVP counts (including private RSVPs) and family headcounts (`Cache-Control: no-store`): `attending`, `not_attending`, `maybe`, `total`, `attending_adults`, `attending_children`, `attending_guests`.
+
+### GET `/api/:uid/guests`
+
+Host endpoint returning all guest responses/wishes — including private (`is_public = FALSE`) entries — ordered newest first (`Cache-Control: no-store`). Public `GET /api/:uid/wishes` continues hiding private wishes.
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `limit` | `500` | Max `1000` |
+| `offset` | `0` | Non-negative offset |
+| `status` | _(none)_ | Optional filter: `ATTENDING`, `NOT_ATTENDING`, or `MAYBE` |
 
 ## Error Envelope & Status Codes
 

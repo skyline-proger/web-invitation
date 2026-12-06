@@ -53,7 +53,7 @@ function normalizeWishInput(raw) {
   };
 }
 
-const wishBodySchema = z.object({
+const wishBodyBaseSchema = z.object({
   guest_name: z
     .string({ message: "Name is required" })
     .trim()
@@ -94,6 +94,19 @@ const wishBodySchema = z.object({
     .optional(),
 });
 
+function enforceAttendanceCounts(data) {
+  if (data.attendance_status === "NOT_ATTENDING") {
+    return {
+      ...data,
+      adults_count: 0,
+      children_count: 0,
+    };
+  }
+  return data;
+}
+
+const wishBodySchema = wishBodyBaseSchema.transform(enforceAttendanceCounts);
+
 /**
  * Wish / RSVP creation schema (used by POST /api/:uid/wishes).
  * Accepts both `{ name, attendance }` and `{ guest_name, attendance_status, adults_count, children_count, is_public, idempotency_key }`.
@@ -113,9 +126,11 @@ export const createWishWithUidSchema = z.preprocess(
       ...normalizeWishInput(raw),
     };
   },
-  wishBodySchema.extend({
-    uid: uidFieldSchema,
-  }),
+  wishBodyBaseSchema
+    .extend({
+      uid: uidFieldSchema,
+    })
+    .transform(enforceAttendanceCounts),
 );
 
 /**
@@ -153,6 +168,38 @@ export const wishesQuerySchema = z.object({
         .int("Offset must be an integer")
         .min(0, "Offset cannot be negative"),
     ),
+});
+
+/**
+ * Host guest-list query parameters schema (includes private wishes, higher page ceiling).
+ */
+export const hostWishesQuerySchema = z.object({
+  limit: z
+    .string()
+    .optional()
+    .default("500")
+    .transform((val) => parseInt(val, 10))
+    .pipe(
+      z
+        .number()
+        .int("Limit must be an integer")
+        .positive("Limit must be positive")
+        .max(1000, "Limit cannot exceed 1000"),
+    ),
+
+  offset: z
+    .string()
+    .optional()
+    .default("0")
+    .transform((val) => parseInt(val, 10))
+    .pipe(
+      z
+        .number()
+        .int("Offset must be an integer")
+        .min(0, "Offset cannot be negative"),
+    ),
+
+  status: z.enum(ATTENDANCE_STATUSES).optional(),
 });
 
 /**

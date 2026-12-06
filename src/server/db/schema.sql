@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS invitations (
         CHECK (event_type IN ('wedding', 'sundet_toy', 'kyz_uzatu', 'jubilee', 'betashar', 'tusau_keser', 'other')),
     template_id VARCHAR(100) NOT NULL DEFAULT 'classic-floral',
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    stats_token TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text, '-', ''),
     event_date DATE NOT NULL,
     content JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,

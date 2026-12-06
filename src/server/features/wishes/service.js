@@ -3,12 +3,14 @@
  */
 
 import {
+  PUBLIC_STATS_DEMO_UID,
   RATE_LIMIT_MAX_SUBMISSIONS,
   RATE_LIMIT_WINDOW_MINUTES,
   computeSubmitterHash,
   extractIdempotencyKey,
   formatStatsRow,
   formatWishRow,
+  verifyStatsToken,
 } from "./helpers.js";
 
 const WISH_SELECT_COLUMNS = `
@@ -174,13 +176,28 @@ export async function createWishForUid(c, pool, uid, payload) {
 }
 
 /**
- * Fetch attendance + family headcount stats for an active invitation.
- * Includes private RSVPs so hosts get accurate guest counts.
+ * Resolve an active invitation's UUID and stats access token for host endpoints.
  * @param {import('pg').Pool} pool
  * @param {string} uid
+ * @returns {Promise<{id: string, uid: string, stats_token?: string}|null>}
  */
-export async function getStatsForUid(pool, uid) {
-  const invitation = await resolveActiveInvitation(pool, uid);
+async function resolveHostInvitation(pool, uid) {
+  const result = await pool.query(
+    "SELECT id, uid, stats_token FROM invitations WHERE uid = $1 AND is_active = TRUE",
+    [uid],
+  );
+  return result.rows[0] || null;
+}
+
+/**
+ * Resolve and authorize host stats/guests access for an invitation.
+ * Public demo (`uid === "demo"`) bypasses token verification.
+ * @param {import('pg').Pool} pool
+ * @param {string} uid
+ * @param {string} [accessKey]
+ */
+async function authorizeHostAccess(pool, uid, accessKey = "") {
+  const invitation = await resolveHostInvitation(pool, uid);
   if (!invitation) {
     return {
       ok: false,
@@ -188,6 +205,34 @@ export async function getStatsForUid(pool, uid) {
       error: "Invitation not found",
       code: "NOT_FOUND",
     };
+  }
+
+  if (
+    uid !== PUBLIC_STATS_DEMO_UID &&
+    !verifyStatsToken(accessKey, invitation.stats_token)
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Invalid or missing stats access key",
+      code: "FORBIDDEN",
+    };
+  }
+
+  return { ok: true, invitation };
+}
+
+/**
+ * Fetch attendance + family headcount stats for an active invitation.
+ * Includes private RSVPs so hosts get accurate guest counts.
+ * @param {import('pg').Pool} pool
+ * @param {string} uid
+ * @param {string} [accessKey]
+ */
+export async function getStatsForUid(pool, uid, accessKey = "") {
+  const auth = await authorizeHostAccess(pool, uid, accessKey);
+  if (!auth.ok) {
+    return auth;
   }
 
   const result = await pool.query(
@@ -201,12 +246,65 @@ export async function getStatsForUid(pool, uid) {
         COALESCE(SUM(adults_count + children_count) FILTER (WHERE attendance_status = 'ATTENDING'), 0)::int AS attending_guests
      FROM wishes
      WHERE invitation_id = $1`,
-    [invitation.id],
+    [auth.invitation.id],
   );
 
   return {
     ok: true,
     status: 200,
     data: formatStatsRow(result.rows[0]),
+  };
+}
+
+/**
+ * Fetch full guest/RSVP list for hosts (includes private `is_public = FALSE` rows).
+ * Public feed (`GET /api/:uid/wishes`) continues hiding private wishes.
+ * @param {import('pg').Pool} pool
+ * @param {string} uid
+ * @param {{ limit?: number, offset?: number, status?: string, key?: string }} [options]
+ */
+export async function getHostWishesForUid(pool, uid, options = {}) {
+  const { limit = 500, offset = 0, status, key = "" } = options;
+
+  const auth = await authorizeHostAccess(pool, uid, key);
+  if (!auth.ok) {
+    return auth;
+  }
+
+  const invitation = auth.invitation;
+
+  const filterSql = status
+    ? "WHERE invitation_id = $1 AND attendance_status = $2"
+    : "WHERE invitation_id = $1";
+  const filterParams = status ? [invitation.id, status] : [invitation.id];
+  const limitParamIndex = filterParams.length + 1;
+  const offsetParamIndex = filterParams.length + 2;
+
+  const [listResult, countResult] = await Promise.all([
+    pool.query(
+      `SELECT ${WISH_SELECT_COLUMNS}
+       FROM wishes
+       ${filterSql}
+       ORDER BY created_at DESC, id DESC
+       LIMIT $${limitParamIndex} OFFSET $${offsetParamIndex}`,
+      [...filterParams, limit, offset],
+    ),
+    pool.query(
+      `SELECT COUNT(*) AS count
+       FROM wishes
+       ${filterSql}`,
+      filterParams,
+    ),
+  ]);
+
+  return {
+    ok: true,
+    status: 200,
+    data: listResult.rows.map(formatWishRow),
+    pagination: {
+      total: parseInt(countResult.rows[0]?.count ?? "0", 10),
+      limit,
+      offset,
+    },
   };
 }

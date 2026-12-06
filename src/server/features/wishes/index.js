@@ -3,4 +3,9 @@
  */
 
 export { default as wishesRoutes } from "./routes.js";
-export { createWishForUid, getStatsForUid } from "./service.js";
+export { extractStatsKey, verifyStatsToken } from "./helpers.js";
+export {
+  createWishForUid,
+  getHostWishesForUid,
+  getStatsForUid,
+} from "./service.js";

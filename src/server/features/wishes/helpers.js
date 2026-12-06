@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 
 export const RATE_LIMIT_MAX_SUBMISSIONS = 5;
 export const RATE_LIMIT_WINDOW_MINUTES = 15;
+export const PUBLIC_STATS_DEMO_UID = "demo";
 
 const IDEMPOTENCY_KEY_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
 
@@ -98,4 +99,44 @@ export function formatStatsRow(row = {}) {
     attending_children: attendingChildren,
     attending_guests: attendingGuests,
   };
+}
+
+/**
+ * Extract host stats access key from `?key=` query parameter or `x-stats-key` header.
+ * @param {import('hono').Context} c
+ * @returns {string}
+ */
+export function extractStatsKey(c) {
+  const queryKey = c.req?.query?.("key")?.trim();
+  if (queryKey) {
+    return queryKey;
+  }
+  return c.req?.header?.("x-stats-key")?.trim() || "";
+}
+
+/**
+ * Constant-time comparison for per-invitation host stats access tokens.
+ * @param {unknown} providedKey
+ * @param {unknown} expectedToken
+ * @returns {boolean}
+ */
+export function verifyStatsToken(providedKey, expectedToken) {
+  if (typeof providedKey !== "string" || typeof expectedToken !== "string") {
+    return false;
+  }
+
+  const trimmedProvided = providedKey.trim();
+  const trimmedExpected = expectedToken.trim();
+  if (!trimmedProvided || !trimmedExpected) {
+    return false;
+  }
+
+  const providedBuffer = Buffer.from(trimmedProvided, "utf8");
+  const expectedBuffer = Buffer.from(trimmedExpected, "utf8");
+
+  if (providedBuffer.length !== expectedBuffer.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(providedBuffer, expectedBuffer);
 }

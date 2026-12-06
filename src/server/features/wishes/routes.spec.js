@@ -5,9 +5,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
 import wishesRoutes from "./routes.js";
+import { verifyStatsToken } from "./helpers.js";
+import { getHostWishesForUid, getStatsForUid } from "./service.js";
 import {
   MOCK_INVITATION_ID,
+  MOCK_STATS_TOKEN,
   createMockPool,
+  createMockStats,
   createMockWish,
 } from "../../test-utils.js";
 
@@ -245,6 +249,112 @@ describe("wishes routes", () => {
         method: "DELETE",
       });
       expect(badRes.status).toBe(400);
+    });
+  });
+
+  describe("getHostWishesForUid", () => {
+    it("returns both public and private wishes for hosts and supports status filtering", async () => {
+      const mockWishes = [
+        createMockWish({ id: 1, guest_name: "Public Guest", is_public: true }),
+        createMockWish({
+          id: 2,
+          guest_name: "Private Guest",
+          is_public: false,
+          adults_count: 3,
+          children_count: 2,
+        }),
+      ];
+
+      const mockPool = createMockPool({
+        "FROM invitations": {
+          rows: [{ id: MOCK_INVITATION_ID, uid: "demo" }],
+        },
+        "ORDER BY created_at DESC": { rows: mockWishes },
+        "SELECT COUNT(*)": { rows: [{ count: "2" }] },
+      });
+
+      const result = await getHostWishesForUid(mockPool, "demo", {
+        limit: 500,
+        offset: 0,
+        status: "ATTENDING",
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.data).toHaveLength(2);
+      expect(result.data[1]).toMatchObject({
+        guest_name: "Private Guest",
+        is_public: false,
+        adults_count: 3,
+        children_count: 2,
+      });
+      expect(result.pagination).toEqual({ total: 2, limit: 500, offset: 0 });
+
+      const listCall = mockPool.query.mock.calls.find((call) =>
+        call[0].includes("ORDER BY created_at DESC"),
+      );
+      expect(listCall[0]).not.toContain("is_public = TRUE");
+      expect(listCall[0]).toContain("attendance_status = $2");
+    });
+
+    it("returns 404 when invitation does not exist", async () => {
+      const mockPool = createMockPool({
+        "FROM invitations": { rows: [] },
+      });
+
+      const result = await getHostWishesForUid(mockPool, "missing-uid");
+      expect(result).toMatchObject({
+        ok: false,
+        status: 404,
+        code: "NOT_FOUND",
+      });
+    });
+
+    it("enforces constant-time stats_token on non-demo invitations and bypasses for demo", async () => {
+      expect(verifyStatsToken(MOCK_STATS_TOKEN, MOCK_STATS_TOKEN)).toBe(true);
+      expect(verifyStatsToken("wrong-token", MOCK_STATS_TOKEN)).toBe(false);
+      expect(verifyStatsToken("", MOCK_STATS_TOKEN)).toBe(false);
+      expect(verifyStatsToken(null, MOCK_STATS_TOKEN)).toBe(false);
+
+      const mockPool = createMockPool({
+        "FROM invitations": {
+          rows: [
+            {
+              id: MOCK_INVITATION_ID,
+              uid: "atyrau-toy-2026",
+              stats_token: MOCK_STATS_TOKEN,
+            },
+          ],
+        },
+        attending_adults: { rows: [createMockStats()] },
+        "ORDER BY created_at DESC": { rows: [] },
+        "SELECT COUNT(*)": { rows: [{ count: "0" }] },
+      });
+
+      const missingKeyStats = await getStatsForUid(mockPool, "atyrau-toy-2026");
+      expect(missingKeyStats).toMatchObject({
+        ok: false,
+        status: 403,
+        error: "Invalid or missing stats access key",
+      });
+
+      const wrongKeyGuests = await getHostWishesForUid(
+        mockPool,
+        "atyrau-toy-2026",
+        { key: "invalid-key" },
+      );
+      expect(wrongKeyGuests).toMatchObject({
+        ok: false,
+        status: 403,
+        error: "Invalid or missing stats access key",
+      });
+
+      const validKeyStats = await getStatsForUid(
+        mockPool,
+        "atyrau-toy-2026",
+        MOCK_STATS_TOKEN,
+      );
+      expect(validKeyStats.ok).toBe(true);
+      expect(validKeyStats.status).toBe(200);
     });
   });
 });

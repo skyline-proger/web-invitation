@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import {
   createWishSchema,
   createWishWithUidSchema,
+  hostWishesQuerySchema,
   invitationQuerySchema,
   uidParamSchema,
   wishIdParamSchema,
@@ -71,6 +72,18 @@ describe("schemas", () => {
       });
       expect(declinedRes.success).toBe(true);
       expect(declinedRes.data.adults_count).toBe(0);
+      expect(declinedRes.data.children_count).toBe(0);
+
+      const declinedExplicitCounts = createWishSchema.safeParse({
+        guest_name: "Guest",
+        message: "Cannot come",
+        attendance_status: "NOT_ATTENDING",
+        adults_count: 3,
+        children_count: 2,
+      });
+      expect(declinedExplicitCounts.success).toBe(true);
+      expect(declinedExplicitCounts.data.adults_count).toBe(0);
+      expect(declinedExplicitCounts.data.children_count).toBe(0);
     });
 
     it("rejects empty/whitespace fields, out-of-range counts, and invalid idempotency keys", () => {
@@ -170,6 +183,29 @@ describe("schemas", () => {
       expect(invitationQuerySchema.safeParse({ lang: "fr" }).success).toBe(
         false,
       );
+
+      expect(hostWishesQuerySchema.safeParse({}).data).toEqual({
+        limit: 500,
+        offset: 0,
+        status: undefined,
+      });
+      expect(
+        hostWishesQuerySchema.safeParse({
+          limit: "1000",
+          offset: "10",
+          status: "ATTENDING",
+        }).data,
+      ).toEqual({
+        limit: 1000,
+        offset: 10,
+        status: "ATTENDING",
+      });
+      expect(hostWishesQuerySchema.safeParse({ limit: "1001" }).success).toBe(
+        false,
+      );
+      expect(
+        hostWishesQuerySchema.safeParse({ status: "UNKNOWN" }).success,
+      ).toBe(false);
     });
   });
 });

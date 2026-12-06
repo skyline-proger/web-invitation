@@ -32,6 +32,7 @@
     "preview": "vite preview",
     "server": "bun src/server/server.js",
     "db:migrate": "bun src/server/db/migrate.js",
+    "db:seed:demo": "bun src/server/db/seed-demo.js",
     "generate-links": "bun generate-links-example.js",
     "deploy": "bun run build && wrangler deploy",
     "cf:dev": "wrangler dev",

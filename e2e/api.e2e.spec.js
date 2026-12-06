@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import app from "../src/server/index.js";
 import {
   MOCK_INVITATION_ID,
+  MOCK_STATS_TOKEN,
   createMockAgenda,
   createMockInvitation,
   createMockStats,
@@ -20,16 +21,36 @@ import { getDbClient } from "../src/server/lib/db-client.js";
 
 function createE2eMockPool() {
   const mockInvitation = createMockInvitation({ uid: "e2e-test-wedding" });
+  const mockDemoInvitation = createMockInvitation({
+    uid: "demo",
+    stats_token: "demo-secret-token-should-bypass",
+  });
   const mockAgenda = [createMockAgenda()];
   const mockWishes = [
-    createMockWish({ id: 1, guest_name: "Guest One", adults_count: 2 }),
+    createMockWish({
+      id: 1,
+      guest_name: "Guest One",
+      adults_count: 2,
+      is_public: true,
+    }),
     createMockWish({
       id: 2,
       guest_name: "Guest Two",
       attendance_status: "MAYBE",
       adults_count: 1,
+      is_public: true,
+    }),
+    createMockWish({
+      id: 3,
+      guest_name: "Private Host Guest",
+      attendance_status: "ATTENDING",
+      adults_count: 3,
+      children_count: 2,
+      message: "Private family wish",
+      is_public: false,
     }),
   ];
+  const publicWishes = mockWishes.filter((wish) => wish.is_public);
 
   return {
     query: vi.fn(async (sql, params) => {
@@ -42,6 +63,9 @@ function createE2eMockPool() {
       if (sql.includes("FROM invitations")) {
         if (params[0] === "e2e-test-wedding") {
           return { rows: [mockInvitation] };
+        }
+        if (params[0] === "demo") {
+          return { rows: [mockDemoInvitation] };
         }
         return { rows: [] };
       }
@@ -69,11 +93,19 @@ function createE2eMockPool() {
       }
 
       if (sql.includes("ORDER BY created_at DESC")) {
-        return { rows: mockWishes };
+        let rows = sql.includes("is_public = TRUE") ? publicWishes : mockWishes;
+        if (sql.includes("attendance_status = $2")) {
+          rows = rows.filter((wish) => wish.attendance_status === params[1]);
+        }
+        return { rows };
       }
 
       if (sql.includes("SELECT COUNT(*) AS count")) {
-        return { rows: [{ count: "2" }] };
+        let rows = sql.includes("is_public = TRUE") ? publicWishes : mockWishes;
+        if (sql.includes("attendance_status = $2")) {
+          rows = rows.filter((wish) => wish.attendance_status === params[1]);
+        }
+        return { rows: [{ count: String(rows.length) }] };
       }
 
       if (sql.includes("attending_adults")) {
@@ -119,6 +151,7 @@ describe("E2E: MyShaqyru.kz API", () => {
     expect(json.data.groomName).toBe("Бауыржан");
     expect(json.data.agenda).toHaveLength(1);
     expect(json.data.id).toBe(MOCK_INVITATION_ID);
+    expect(json.data.stats_token).toBeUndefined();
   });
 
   it("GET /api/invitation/:uid returns 404 for unknown slug and 400 for invalid format", async () => {
@@ -211,12 +244,26 @@ describe("E2E: MyShaqyru.kz API", () => {
     expect(json.data.adults_count).toBe(3);
   });
 
-  it("GET /api/:uid/stats returns row counts and family headcounts", async () => {
-    const res = await app.request("/api/e2e-test-wedding/stats");
-    const json = await res.json();
+  it("GET /api/:uid/stats enforces stats_token (403 vs 200) and bypasses for demo", async () => {
+    const missingKeyRes = await app.request("/api/e2e-test-wedding/stats");
+    expect(missingKeyRes.status).toBe(403);
+    expect((await missingKeyRes.json()).error).toBe(
+      "Invalid or missing stats access key",
+    );
 
-    expect(res.status).toBe(200);
-    expect(json.data).toMatchObject({
+    const wrongKeyRes = await app.request(
+      "/api/e2e-test-wedding/stats?key=wrong-key",
+    );
+    expect(wrongKeyRes.status).toBe(403);
+
+    const validQueryRes = await app.request(
+      `/api/e2e-test-wedding/stats?key=${MOCK_STATS_TOKEN}`,
+    );
+    const validQueryJson = await validQueryRes.json();
+
+    expect(validQueryRes.status).toBe(200);
+    expect(validQueryRes.headers.get("cache-control")).toBe("no-store");
+    expect(validQueryJson.data).toMatchObject({
       attending: "10",
       not_attending: "2",
       maybe: "3",
@@ -224,6 +271,76 @@ describe("E2E: MyShaqyru.kz API", () => {
       attending_adults: 18,
       attending_children: 5,
       attending_guests: 23,
+    });
+
+    const validHeaderRes = await app.request("/api/e2e-test-wedding/stats", {
+      headers: { "x-stats-key": MOCK_STATS_TOKEN },
+    });
+    expect(validHeaderRes.status).toBe(200);
+
+    const demoRes = await app.request("/api/demo/stats");
+    expect(demoRes.status).toBe(200);
+  });
+
+  it("GET /api/:uid/guests enforces stats_token, bypasses for demo, and includes private wishes", async () => {
+    const publicRes = await app.request("/api/e2e-test-wedding/wishes");
+    const publicJson = await publicRes.json();
+    expect(publicRes.status).toBe(200);
+    expect(publicJson.data.every((item) => item.is_public === true)).toBe(true);
+    expect(publicJson.data).toHaveLength(2);
+
+    const forbiddenRes = await app.request("/api/e2e-test-wedding/guests");
+    expect(forbiddenRes.status).toBe(403);
+    expect((await forbiddenRes.json()).error).toBe(
+      "Invalid or missing stats access key",
+    );
+
+    const hostRes = await app.request(
+      `/api/e2e-test-wedding/guests?key=${MOCK_STATS_TOKEN}`,
+    );
+    const hostJson = await hostRes.json();
+    expect(hostRes.status).toBe(200);
+    expect(hostRes.headers.get("cache-control")).toBe("no-store");
+    expect(hostJson.data).toHaveLength(3);
+    expect(hostJson.data.some((item) => item.is_public === false)).toBe(true);
+    expect(hostJson.pagination.total).toBe(3);
+
+    const filteredRes = await app.request(
+      "/api/e2e-test-wedding/guests?status=ATTENDING",
+      { headers: { "x-stats-key": MOCK_STATS_TOKEN } },
+    );
+    const filteredJson = await filteredRes.json();
+    expect(filteredRes.status).toBe(200);
+    expect(filteredJson.data).toHaveLength(2);
+
+    const demoGuestsRes = await app.request("/api/demo/guests");
+    expect(demoGuestsRes.status).toBe(200);
+
+    expect((await app.request("/api/missing-uid/guests")).status).toBe(404);
+  });
+
+  it("POST /api/:uid/wishes normalizes NOT_ATTENDING counts to 0 and preserves private flag", async () => {
+    const res = await app.request("/api/e2e-test-wedding/wishes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        guest_name: "Declining Guest",
+        message: "Wish you happiness!",
+        attendance_status: "NOT_ATTENDING",
+        adults_count: 4,
+        children_count: 2,
+        is_public: false,
+      }),
+    });
+    const json = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(json.data).toMatchObject({
+      guest_name: "Declining Guest",
+      attendance_status: "NOT_ATTENDING",
+      adults_count: 0,
+      children_count: 0,
+      is_public: false,
     });
   });
 });

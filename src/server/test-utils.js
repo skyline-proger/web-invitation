@@ -5,6 +5,7 @@
 import { vi } from "vitest";
 
 export const MOCK_INVITATION_ID = "11111111-1111-4111-8111-111111111111";
+export const MOCK_STATS_TOKEN = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
 /**
  * Creates a mock database pool matching SQL patterns to responses.
@@ -37,6 +38,7 @@ export function createMockInvitation(overrides = {}) {
     event_type: "wedding",
     template_id: "classic-floral",
     is_active: true,
+    stats_token: MOCK_STATS_TOKEN,
     event_date: "2026-06-20",
     content: {
       default_locale: "kz",

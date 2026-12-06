@@ -20,7 +20,6 @@ import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./app.jsx";
 import "./index.css";
-import { InvitationProvider } from "./features/invitation/index.js";
 
 // Create a client
 const queryClient = new QueryClient({
@@ -38,9 +37,7 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <InvitationProvider>
-          <App />
-        </InvitationProvider>
+        <App />
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

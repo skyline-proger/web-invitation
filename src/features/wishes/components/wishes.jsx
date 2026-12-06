@@ -6,12 +6,17 @@ import {
   Clock,
   ChevronDown,
   User,
+  Users,
   MessageCircle,
   Send,
   CheckCircle,
   XCircle,
   HelpCircle,
   Loader2,
+  Minus,
+  Plus,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +24,11 @@ import { formatEventDate } from "@/lib/format-event-date";
 import { useInvitation } from "@/features/invitation";
 import { fetchWishes, createWish, checkWishSubmitted } from "@/services/api";
 import { getGuestName } from "@/lib/invitation-storage";
+
+const MIN_ADULTS = 1;
+const MAX_ADULTS = 10;
+const MIN_CHILDREN = 0;
+const MAX_CHILDREN = 10;
 
 function generateIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -34,6 +44,9 @@ export default function Wishes() {
   const [newWish, setNewWish] = useState("");
   const [guestName, setGuestName] = useState("");
   const [attendance, setAttendance] = useState("");
+  const [adultsCount, setAdultsCount] = useState(MIN_ADULTS);
+  const [childrenCount, setChildrenCount] = useState(MIN_CHILDREN);
+  const [isPublic, setIsPublic] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
   const idempotencyKeyRef = useRef(generateIdempotencyKey());
@@ -113,8 +126,14 @@ export default function Wishes() {
         });
       }
 
+      queryClient.invalidateQueries({ queryKey: ["stats", uid] });
+      queryClient.invalidateQueries({ queryKey: ["host-guests", uid] });
+
       setNewWish("");
       setAttendance("");
+      setAdultsCount(MIN_ADULTS);
+      setChildrenCount(MIN_CHILDREN);
+      setIsPublic(true);
       idempotencyKeyRef.current = generateIdempotencyKey();
       setHasSubmittedWish(true);
       setErrorMessage("");
@@ -135,6 +154,37 @@ export default function Wishes() {
     },
   });
 
+  const handleSelectAttendance = (nextStatus) => {
+    setAttendance(nextStatus);
+    setIsOpen(false);
+    idempotencyKeyRef.current = generateIdempotencyKey();
+
+    if (nextStatus === "ATTENDING") {
+      setAdultsCount((prev) => (prev < MIN_ADULTS ? MIN_ADULTS : prev));
+    } else if (nextStatus === "NOT_ATTENDING") {
+      setAdultsCount(0);
+      setChildrenCount(0);
+    } else {
+      setAdultsCount(MIN_ADULTS);
+      setChildrenCount(MIN_CHILDREN);
+    }
+  };
+
+  const updateAdultsCount = (delta) => {
+    setAdultsCount((prev) => {
+      const base = prev < MIN_ADULTS ? MIN_ADULTS : prev;
+      return Math.min(MAX_ADULTS, Math.max(MIN_ADULTS, base + delta));
+    });
+    idempotencyKeyRef.current = generateIdempotencyKey();
+  };
+
+  const updateChildrenCount = (delta) => {
+    setChildrenCount((prev) =>
+      Math.min(MAX_CHILDREN, Math.max(MIN_CHILDREN, prev + delta)),
+    );
+    idempotencyKeyRef.current = generateIdempotencyKey();
+  };
+
   const handleSubmitWish = async (e) => {
     e.preventDefault();
     if (createWishMutation.isPending) return;
@@ -144,11 +194,27 @@ export default function Wishes() {
       setTimeout(() => setErrorMessage(""), 5000);
       return;
     }
+
+    const attendanceStatus = attendance || "MAYBE";
+    const isAttending = attendanceStatus === "ATTENDING";
+    const isNotAttending = attendanceStatus === "NOT_ATTENDING";
+    const normalizedAdults = isAttending
+      ? Math.min(MAX_ADULTS, Math.max(MIN_ADULTS, adultsCount))
+      : isNotAttending
+        ? 0
+        : MIN_ADULTS;
+    const normalizedChildren = isAttending
+      ? Math.min(MAX_CHILDREN, Math.max(MIN_CHILDREN, childrenCount))
+      : 0;
+
     setErrorMessage("");
     createWishMutation.mutate({
-      name: guestName.trim(),
+      guest_name: guestName.trim(),
       message: newWish.trim(),
-      attendance: attendance || "MAYBE",
+      attendance_status: attendanceStatus,
+      adults_count: normalizedAdults,
+      children_count: normalizedChildren,
+      is_public: isPublic,
       idempotency_key: idempotencyKeyRef.current,
     });
   };
@@ -325,7 +391,7 @@ export default function Wishes() {
                               key={opt.value}
                               type="button"
                               className="w-full px-4 py-3 text-left hover:bg-gray-100 transition-colors text-xs text-black font-medium"
-                              onClick={() => { setAttendance(opt.value); setIsOpen(false); }}
+                              onClick={() => handleSelectAttendance(opt.value)}
                             >
                               {opt.label}
                             </button>
@@ -334,6 +400,106 @@ export default function Wishes() {
                       )}
                     </AnimatePresence>
                   </div>
+
+                  <AnimatePresence initial={false}>
+                    {attendance === "ATTENDING" && (
+                      <motion.div
+                        key="family-counts"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.25 }}
+                        className="overflow-hidden"
+                      >
+                        <div className="space-y-3 rounded-2xl bg-white/10 border border-white/10 p-4">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] uppercase tracking-widest text-white/60 flex items-center gap-2">
+                              <Users className="w-3 h-3" /> Қонақтар саны
+                            </span>
+                            <span className="text-[11px] text-white/80 tabular-nums">
+                              Барлығы: {adultsCount + childrenCount}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="flex items-center justify-between rounded-xl bg-black/25 border border-white/10 px-3.5 py-2.5">
+                              <div className="text-left">
+                                <div className="text-xs font-medium text-white">
+                                  Ересектер
+                                </div>
+                                <div className="text-[10px] text-white/50">
+                                  {MIN_ADULTS}–{MAX_ADULTS} адам
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  aria-label="Ересектер санын азайту"
+                                  disabled={adultsCount <= MIN_ADULTS}
+                                  onClick={() => updateAdultsCount(-1)}
+                                  className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span
+                                  data-testid="adults-count"
+                                  className="w-6 text-center text-sm font-semibold text-white tabular-nums"
+                                >
+                                  {adultsCount}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label="Ересектер санын көбейту"
+                                  disabled={adultsCount >= MAX_ADULTS}
+                                  onClick={() => updateAdultsCount(1)}
+                                  className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between rounded-xl bg-black/25 border border-white/10 px-3.5 py-2.5">
+                              <div className="text-left">
+                                <div className="text-xs font-medium text-white">
+                                  Балалар
+                                </div>
+                                <div className="text-[10px] text-white/50">
+                                  {MIN_CHILDREN}–{MAX_CHILDREN} бала
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  aria-label="Балалар санын азайту"
+                                  disabled={childrenCount <= MIN_CHILDREN}
+                                  onClick={() => updateChildrenCount(-1)}
+                                  className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                >
+                                  <Minus className="w-3.5 h-3.5" />
+                                </button>
+                                <span
+                                  data-testid="children-count"
+                                  className="w-6 text-center text-sm font-semibold text-white tabular-nums"
+                                >
+                                  {childrenCount}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label="Балалар санын көбейту"
+                                  disabled={childrenCount >= MAX_CHILDREN}
+                                  onClick={() => updateChildrenCount(1)}
+                                  className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
                   <div className="space-y-2">
                     <label className="text-[10px] uppercase tracking-widest text-white/50 flex items-center gap-2 ml-1">
@@ -349,6 +515,33 @@ export default function Wishes() {
                       required
                     />
                   </div>
+
+                  <label className="flex items-start gap-3 rounded-xl bg-white/10 border border-white/10 px-4 py-3 cursor-pointer hover:bg-white/15 transition-colors select-none">
+                    <input
+                      type="checkbox"
+                      checked={isPublic}
+                      onChange={(e) => {
+                        setIsPublic(e.target.checked);
+                        idempotencyKeyRef.current = generateIdempotencyKey();
+                      }}
+                      className="mt-0.5 h-4 w-4 rounded border-white/30 bg-white/10 accent-white shrink-0 cursor-pointer"
+                    />
+                    <span className="flex-1 text-left">
+                      <span className="flex items-center gap-1.5 text-xs font-medium text-white">
+                        {isPublic ? (
+                          <Eye className="w-3.5 h-3.5 text-white/80 shrink-0" />
+                        ) : (
+                          <EyeOff className="w-3.5 h-3.5 text-white/60 shrink-0" />
+                        )}
+                        Тілекті сайтта көрсету
+                      </span>
+                      <span className="block text-[11px] text-white/55 mt-0.5 leading-snug">
+                        {isPublic
+                          ? "Тілегіңіз шақыру бетіндегі тақтада көрсетіледі"
+                          : "Тілегіңіз жасырын сақталып, тек той иелеріне көрінеді"}
+                      </span>
+                    </span>
+                  </label>
 
                   {errorMessage && <p className="text-red-300 text-xs text-center">{errorMessage}</p>}
 

@@ -11,9 +11,15 @@ import { invitationRoutes } from "./features/invitation/index.js";
 import {
   wishesRoutes,
   createWishForUid,
+  extractStatsKey,
+  getHostWishesForUid,
   getStatsForUid,
 } from "./features/wishes/index.js";
-import { createWishWithUidSchema, uidParamSchema } from "./schemas.js";
+import {
+  createWishWithUidSchema,
+  hostWishesQuerySchema,
+  uidParamSchema,
+} from "./schemas.js";
 import { getDbClient } from "./lib/db-client.js";
 import {
   errorResponse,
@@ -37,6 +43,7 @@ app.use(
       "Authorization",
       "X-Idempotency-Key",
       "X-Request-Id",
+      "X-Stats-Key",
     ],
     credentials: true,
   }),
@@ -79,21 +86,54 @@ api.route("/:uid/wishes", wishesRoutes);
 // Attendance & family headcount stats: GET /api/:uid/stats
 api.get("/:uid/stats", zValidator("param", uidParamSchema), async (c) => {
   const { uid } = c.req.valid("param");
+  const accessKey = extractStatsKey(c);
 
   try {
     const pool = await getDbClient(c);
-    const outcome = await getStatsForUid(pool, uid);
+    const outcome = await getStatsForUid(pool, uid, accessKey);
 
     if (!outcome.ok) {
       return errorResponse(c, outcome.status, outcome.error, outcome.code);
     }
 
+    c.header("Cache-Control", "no-store");
     return c.json({ success: true, data: outcome.data });
   } catch (error) {
     logOperationError(c, "get_stats", error, { uid });
     return errorResponse(c, 500, "Internal server error", "INTERNAL_ERROR");
   }
 });
+
+// Host guest/wishes list (includes private entries): GET /api/:uid/guests
+api.get(
+  "/:uid/guests",
+  zValidator("param", uidParamSchema),
+  zValidator("query", hostWishesQuerySchema),
+  async (c) => {
+    const { uid } = c.req.valid("param");
+    const query = c.req.valid("query");
+    const key = extractStatsKey(c);
+
+    try {
+      const pool = await getDbClient(c);
+      const outcome = await getHostWishesForUid(pool, uid, { ...query, key });
+
+      if (!outcome.ok) {
+        return errorResponse(c, outcome.status, outcome.error, outcome.code);
+      }
+
+      c.header("Cache-Control", "no-store");
+      return c.json({
+        success: true,
+        data: outcome.data,
+        pagination: outcome.pagination,
+      });
+    } catch (error) {
+      logOperationError(c, "list_host_guests", error, { uid });
+      return errorResponse(c, 500, "Internal server error", "INTERNAL_ERROR");
+    }
+  },
+);
 
 // ============ Mount API Routes ============
 

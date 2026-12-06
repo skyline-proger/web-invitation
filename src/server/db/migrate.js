@@ -9,28 +9,34 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const DEFAULT_MIGRATION_PATH = path.join(
-  __dirname,
-  "migrations",
-  "002-saas-schema-refactor.sql",
-);
+export const MIGRATION_PATHS = [
+  path.join(__dirname, "migrations", "002-saas-schema-refactor.sql"),
+  path.join(__dirname, "migrations", "003-stats-token.sql"),
+];
+export const DEFAULT_MIGRATION_PATH = MIGRATION_PATHS[0];
 
 /**
- * Execute a SQL migration file using an existing pg Client (testable without live DB).
+ * Execute one or more SQL migration files using an existing pg Client (testable without live DB).
  * @param {import('pg').Client} client
- * @param {string} [migrationPath]
+ * @param {string|string[]} [migrationPaths]
  * @returns {Promise<{users: number, invitations: number, agenda: number, wishes: number}>}
  */
 export async function runMigration(
   client,
-  migrationPath = DEFAULT_MIGRATION_PATH,
+  migrationPaths = MIGRATION_PATHS,
 ) {
-  const sql = await readFile(migrationPath, "utf8");
-  if (!sql.trim()) {
-    throw new Error(`Migration file is empty: ${migrationPath}`);
-  }
+  const paths = Array.isArray(migrationPaths)
+    ? migrationPaths
+    : [migrationPaths];
 
-  await client.query(sql);
+  for (const migrationPath of paths) {
+    const sql = await readFile(migrationPath, "utf8");
+    if (!sql.trim()) {
+      throw new Error(`Migration file is empty: ${migrationPath}`);
+    }
+
+    await client.query(sql);
+  }
 
   const summary = await client.query(`
     SELECT
@@ -69,12 +75,12 @@ async function main() {
         level: "info",
         operation: "db_migrate",
         status: "started",
-        migration: path.basename(DEFAULT_MIGRATION_PATH),
+        migrations: MIGRATION_PATHS.map((p) => path.basename(p)),
       }),
     );
 
     await client.connect();
-    const counts = await runMigration(client, DEFAULT_MIGRATION_PATH);
+    const counts = await runMigration(client, MIGRATION_PATHS);
 
     console.log(
       JSON.stringify({
