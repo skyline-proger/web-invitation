@@ -4,9 +4,17 @@ export const BACKGROUND_THEMES = {
 };
 
 export const BACKGROUND_IMAGES = {
-  [BACKGROUND_THEMES.HERO]: "/images/hero_bg.jpg",
-  [BACKGROUND_THEMES.WISHES]: "/images/wishes_bg.png",
+  [BACKGROUND_THEMES.HERO]: "/images/hero_bg.webp",
+  [BACKGROUND_THEMES.WISHES]: "/images/wishes_bg.webp",
 };
+
+export const LANDING_BACKGROUND_IMAGE = "/images/landing_bg.webp";
+
+export const PRELOAD_BACKGROUND_IMAGES = [
+  LANDING_BACKGROUND_IMAGE,
+  BACKGROUND_IMAGES[BACKGROUND_THEMES.HERO],
+  BACKGROUND_IMAGES[BACKGROUND_THEMES.WISHES],
+];
 
 export const BACKGROUND_FALLBACK_COLORS = {
   [BACKGROUND_THEMES.HERO]: "#f4f5f7",
@@ -15,8 +23,8 @@ export const BACKGROUND_FALLBACK_COLORS = {
 
 /**
  * Pure threshold resolver for the fixed background layer.
- * Flips between the hero and wishes backgrounds when the opaque curtain
- * boundary (between Events and Location) crosses the viewport midpoint.
+ * Flips from hero to wishes the moment the opaque Events/Location boundary
+ * enters the bottom of the viewport (while Events fully covers Hero above).
  *
  * @param {number} boundaryTop - getBoundingClientRect().top of the curtain boundary element
  * @param {number} viewportHeight - window.innerHeight
@@ -31,38 +39,44 @@ export function resolveBackgroundTheme(boundaryTop, viewportHeight) {
     return BACKGROUND_THEMES.HERO;
   }
 
-  return boundaryTop <= viewportHeight * 0.5
+  return boundaryTop <= viewportHeight
     ? BACKGROUND_THEMES.WISHES
     : BACKGROUND_THEMES.HERO;
 }
 
-const preloadedImageUrls = new Set();
+const preloadedImages = new Map();
 
 /**
- * Eagerly fetches and decodes the fixed background images into browser memory
- * so switching layers never waits on network I/O or on-demand image decoding.
+ * Eagerly fetches and decodes the background images into browser memory
+ * and retains references so browsers (notably iOS Safari) keep bitmaps warm.
  *
  * @param {string[]} [urls]
  */
-export function preloadBackgroundImages(
-  urls = Object.values(BACKGROUND_IMAGES),
-) {
+export function preloadBackgroundImages(urls = PRELOAD_BACKGROUND_IMAGES) {
   if (typeof window === "undefined" || typeof Image === "undefined") {
     return;
   }
 
   urls.forEach((src) => {
-    if (!src || preloadedImageUrls.has(src)) {
+    if (!src || preloadedImages.has(src)) {
       return;
     }
 
-    preloadedImageUrls.add(src);
     const img = new Image();
     img.decoding = "async";
+    if ("fetchPriority" in img) {
+      img.fetchPriority = "high";
+    }
+    preloadedImages.set(src, img);
+
+    img.onerror = () => {
+      preloadedImages.delete(src);
+    };
     img.src = src;
 
     if (typeof img.decode === "function") {
       img.decode().catch((err) => {
+        preloadedImages.delete(src);
         console.warn(`[FixedBackground] Failed to pre-decode ${src}:`, err);
       });
     }
@@ -73,5 +87,5 @@ export function preloadBackgroundImages(
  * Clears the preload cache (used in unit tests).
  */
 export function resetPreloadedBackgroundImages() {
-  preloadedImageUrls.clear();
+  preloadedImages.clear();
 }

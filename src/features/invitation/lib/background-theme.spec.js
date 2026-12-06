@@ -7,12 +7,13 @@ import {
 } from "./background-theme.js";
 
 describe("resolveBackgroundTheme", () => {
-  it("returns HERO when the curtain boundary is below the viewport midpoint", () => {
+  it("returns HERO while the curtain boundary is below the viewport bottom", () => {
     expect(resolveBackgroundTheme(1200, 800)).toBe(BACKGROUND_THEMES.HERO);
-    expect(resolveBackgroundTheme(401, 800)).toBe(BACKGROUND_THEMES.HERO);
+    expect(resolveBackgroundTheme(801, 800)).toBe(BACKGROUND_THEMES.HERO);
   });
 
-  it("returns WISHES when the curtain boundary reaches or passes above the viewport midpoint", () => {
+  it("returns WISHES the moment the curtain boundary enters the viewport bottom", () => {
+    expect(resolveBackgroundTheme(800, 800)).toBe(BACKGROUND_THEMES.WISHES);
     expect(resolveBackgroundTheme(400, 800)).toBe(BACKGROUND_THEMES.WISHES);
     expect(resolveBackgroundTheme(0, 800)).toBe(BACKGROUND_THEMES.WISHES);
     expect(resolveBackgroundTheme(-900, 800)).toBe(BACKGROUND_THEMES.WISHES);
@@ -49,6 +50,7 @@ describe("preloadBackgroundImages", () => {
       constructor() {
         this.src = "";
         this.decoding = "";
+        this.fetchPriority = "";
         this.decode = vi.fn(() => Promise.resolve());
         createdImages.push(this);
       }
@@ -63,20 +65,25 @@ describe("preloadBackgroundImages", () => {
     expect(createdImages).toHaveLength(2);
     expect(createdImages[0].src).toBe("/images/a.jpg");
     expect(createdImages[0].decoding).toBe("async");
+    expect(createdImages[0].fetchPriority).toBe("high");
     expect(createdImages[0].decode).toHaveBeenCalledTimes(1);
     expect(createdImages[1].src).toBe("/images/b.png");
     expect(createdImages[1].decode).toHaveBeenCalledTimes(1);
   });
 
-  it("logs a warning instead of throwing when decode rejects", async () => {
+  it("evicts failed entries and logs a warning so retries can succeed", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const decodeError = new Error("decode failed");
+    let attempts = 0;
 
     class MockImage {
       constructor() {
+        attempts += 1;
         this.src = "";
         this.decoding = "";
-        this.decode = vi.fn(() => Promise.reject(decodeError));
+        this.decode = vi.fn(() =>
+          attempts === 1 ? Promise.reject(decodeError) : Promise.resolve(),
+        );
       }
     }
 
@@ -90,6 +97,9 @@ describe("preloadBackgroundImages", () => {
       "[FixedBackground] Failed to pre-decode /images/broken.png:",
       decodeError,
     );
+
+    preloadBackgroundImages(["/images/broken.png"]);
+    expect(attempts).toBe(2);
   });
 
   it("is a no-op outside browser environments", () => {

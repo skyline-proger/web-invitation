@@ -1,4 +1,9 @@
 import { useConfig } from "@/features/invitation/hooks/use-config";
+import {
+  BACKGROUND_FALLBACK_COLORS,
+  BACKGROUND_THEMES,
+  LANDING_BACKGROUND_IMAGE,
+} from "@/features/invitation/lib/background-theme";
 import { formatEventDate } from "@/lib/format-event-date";
 import { motion } from "framer-motion";
 import { Calendar, Clock } from "lucide-react";
@@ -13,7 +18,8 @@ const LandingPage = ({ onOpenInvitation }) => {
           exit={{ opacity: 0 }}
           className="min-h-[100dvh] relative overflow-hidden flex items-center justify-center"
           style={{
-            backgroundImage: "url('/images/landing_bg.jpg')",
+            backgroundColor: BACKGROUND_FALLBACK_COLORS[BACKGROUND_THEMES.HERO],
+            backgroundImage: `url('${LANDING_BACKGROUND_IMAGE}')`,
             backgroundSize: "cover",
             backgroundPosition: "center",
             /* No fixed attachment needed since it doesn't scroll! */

@@ -13,7 +13,7 @@ export default function Events() {
         so the background images swap invisibly behind it!
       */}
       <section id="event" className="inverted-section relative w-screen left-1/2 -translate-x-1/2 bg-background z-10">
-        <div className="min-h-screen w-screen relative overflow-hidden">
+        <div className="curtain-section w-screen relative overflow-hidden">
           
           <motion.div
             initial={{ opacity: 0 }}

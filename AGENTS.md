@@ -66,10 +66,10 @@ These workflows are **optional** - agents decide when to apply them based on tas
 
 Before starting any task:
 
-1. [ ] Review relevant rules in `.agent/rules/` for the task type
-2. [ ] Check if any skills in `.agent/skills/` apply to the task
-3. [ ] Consider if a structured workflow from `.agent/workflows/` would help
-4. [ ] Ensure understanding of mandatory principles before writing code
+1. [ ] For multi-file or database schema tasks, draft a concise `PLAN.md` first and wait for user approval before modifying code.
+2. [ ] Keep `PLAN.md`, summaries, and commit messages short, direct, and free of boilerplate fluff.
+3. [ ] Review relevant rules in `.agent/rules/` for the task type (skip what doesn't apply).
+4. [ ] Strictly use `bun` (`bun install`, `bun run dev`, `bun run test`, `bun run build`) — never `npm` or `yarn`.
 
 ---
 
@@ -77,8 +77,9 @@ Before starting any task:
 
 Multi-tenant wedding invitation platform (`myshaqyru.kz`, customized from the Sakeenah template):
 
+- **Runtime & Package Manager**: Strictly `bun` (`bun install`, `bun run dev`, `bun run test`, `bun run build`) — never `npm` or `yarn`.
 - **Frontend**: React 18 + Vite 6 + Tailwind CSS (Kazakh UI, monochrome theme, fixed background transitions, served as an SPA)
-- **Backend**: Hono 4 REST API in `src/server/` (`api/index.js` as the single Vercel Serverless Function entrypoint in production; `src/server/server.js` on Bun locally)
+- **Backend**: Consolidated Hono 4 REST API under `src/server/` with `api/index.js` as the single Vercel Serverless Function entrypoint in production (`src/server/server.js` on Bun locally)
 - **Database**: Neon PostgreSQL with multi-tenant architecture (`pg` connection pool via `DATABASE_URL`)
 - **Deployment**: Vercel (`vercel.json` rewrites `/api/(.*)` to `/api/index.js` and `/(.*)` to `/index.html`)
 
@@ -150,12 +151,14 @@ bun run test          # Run all unit and E2E tests (mocked DB)
 bun run test:watch    # Run Vitest in watch mode
 bun run test:unit     # Run unit tests (src/server/**/*.spec.js)
 bun run test:e2e      # Run API E2E tests (e2e/**/*.e2e.spec.js)
-bun run test:coverage # Run tests with V8 coverage report
 bunx vitest run path/to/file.spec.js  # Run a single test file
 ```
 
-- Co-locate unit tests with source: `*.spec.js`, integration: `*.integration.spec.js`
-- E2E tests live in `/e2e`
+**Pragmatic Testing Discipline:**
+- Only write/maintain concise tests for critical paths: API input validation, core DB queries, and primary invitation/RSVP flows.
+- Never generate bloated, repetitive unit tests for trivial helpers, constants, or getters.
+- Delete or consolidate obsolete tests immediately when refactoring schemas or routes.
+- Co-locate unit tests with source (`*.spec.js`); keep API E2E tests in `/e2e` (`*.e2e.spec.js`).
 
 ## Code Style Guidelines
 
@@ -382,12 +385,10 @@ import { Wishes } from "@/features/wishes";
 
 ## Additional Guidelines
 
-This project has extensive AI agent rules in `.agent/rules/`. Key principles:
+Key principles (see `.agent/rules/` for details):
 
-1. **Write idiomatic JavaScript/React code** - Follow community conventions
-2. **Organize by feature, not layer** - Vertical slices over horizontal layers
-3. **Test pyramid**: 70% unit, 20% integration, 10% E2E
-4. **TDD cycle**: Red-Green-Refactor when adding new features
-5. **Security**: Never expose stack traces or SQL queries to users
-
-See `.agent/rules/` for guidelines on error handling, testing, API design, and project structure.
+1. **Planning & Scope Control**: For multi-file or DB schema tasks, draft a concise `PLAN.md` and wait for approval before editing code. Keep plans, summaries, and commit messages short and direct.
+2. **Runtime & Stack**: Strictly use `bun` (never `npm` or `yarn`). Keep the backend consolidated under `src/server/` with `api/index.js` as the single Vercel Serverless Function entrypoint.
+3. **Pragmatic Testing**: Test critical paths only (API validation, core DB queries, primary invitation/RSVP flows). No bloated tests for trivial helpers/constants/getters; delete or consolidate obsolete tests during refactors.
+4. **Organize by feature, not layer**: Vertical slices over horizontal layers, idiomatic JavaScript/React.
+5. **Security**: Never expose stack traces or SQL queries to users.

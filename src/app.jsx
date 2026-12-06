@@ -25,11 +25,11 @@ function App() {
     loop: config?.audio?.loop !== false,
   });
 
-  // Preload & decode fixed background images while viewing LandingPage
+  // Start preloading & decoding all background images immediately on page open
   useEffect(() => {
-    if (!uid || !config) return;
+    if (!uid) return;
     preloadBackgroundImages();
-  }, [uid, config]);
+  }, [uid]);
 
   const handleOpenInvitation = async () => {
     await audioControls.play();
