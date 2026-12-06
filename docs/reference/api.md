@@ -1,121 +1,66 @@
 # API Reference
 
-All API endpoints use Zod schema validation for type-safe request handling.
+All API endpoints live under `/api` (served via `api/index.js` -> `src/server/index.js`), use Zod validation, and attach an `X-Request-Id` correlation header.
 
 ## Invitations
 
 ### GET `/api/invitation/:uid`
 
-Retrieves wedding details including agenda and bank accounts.
+Retrieves an active invitation (`is_active = TRUE`) with localized copy and ordered agenda items. Preserves all legacy frontend keys alongside SaaS fields (`id`, `uid`, `event_type`, `template_id`, `is_active`, `event_date`, `content`).
 
-**Parameters:**
+| Parameter | Location | Description |
+| --- | --- | --- |
+| `uid` | path | Lowercase slug (`^[a-z0-9-]+$`, max 100 chars) |
+| `lang` | query (optional) | `kz` or `ru` (defaults to `content.default_locale` -> `kz`) |
 
-| Name  | Type   | Description                                                   |
-| ----- | ------ | ------------------------------------------------------------- |
-| `uid` | string | Wedding identifier (lowercase letters, numbers, hyphens only) |
-
-**Response:**
-
-```json
-{
-  "uid": "wedding-2025",
-  "title": "Wedding of Ahmad & Fatimah",
-  "groom_name": "Ahmad",
-  "bride_name": "Fatimah",
-  "date": "2025-06-15",
-  "agenda": [...],
-  "banks": [...]
-}
-```
-
-## Wishes
+## Wishes / Family-Aware RSVP
 
 ### GET `/api/:uid/wishes`
 
-Retrieves paginated wishes for a wedding.
+Retrieves paginated **public** wishes (`is_public = TRUE`) for an active invitation.
 
-**Parameters:**
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `limit` | `50` | Max `100` |
+| `offset` | `0` | Non-negative offset |
 
-| Name     | Type   | Default  | Description                          |
-| -------- | ------ | -------- | ------------------------------------ |
-| `uid`    | string | required | Wedding identifier                   |
-| `limit`  | number | 50       | Number of wishes to return (max 100) |
-| `offset` | number | 0        | Pagination offset                    |
+### POST `/api/:uid/wishes` (and flat alias `POST /api/wishes`)
 
-### POST `/api/:uid/wishes`
+Creates a family-aware wish/RSVP. Supports canonical fields and legacy aliases (`name`, `attendance`). For `POST /api/wishes`, pass `uid` (or `invitation_uid`) in the JSON body.
 
-Creates new wish with attendance status.
+| Field | Rules |
+| --- | --- |
+| `guest_name` / `name` | Required, trimmed, 1–100 chars (case-insensitive unique per invitation -> `409 DUPLICATE_WISH`) |
+| `message` | Required, trimmed, 1–500 chars |
+| `attendance_status` / `attendance` | `ATTENDING`, `NOT_ATTENDING`, or `MAYBE` (default: `MAYBE`) |
+| `adults_count` | Integer `0–20` (default: `1`, or `0` when `NOT_ATTENDING`) |
+| `children_count` | Integer `0–20` (default: `0`) |
+| `is_public` | Boolean (default: `true`) |
+| `idempotency_key` (or `X-Idempotency-Key` header) | Optional `8–64` alphanumeric/`-`/`_` token; duplicate replays return `200` with the existing row |
 
-**Request Body:**
+Rate limit: max 5 submissions per hashed client IP per 15 minutes per invitation (`429 RATE_LIMITED`).
 
-```json
-{
-  "name": "Guest Name",
-  "message": "Congratulations!",
-  "attendance": "ATTENDING"
-}
-```
+### GET `/api/:uid/wishes/check/:name`
 
-**Validation:**
-
-| Field        | Rules                                                       |
-| ------------ | ----------------------------------------------------------- |
-| `name`       | 1-100 characters, automatically trimmed                     |
-| `message`    | 1-500 characters, automatically trimmed                     |
-| `attendance` | `ATTENDING`, `NOT_ATTENDING`, or `MAYBE` (default: `MAYBE`) |
+Case-insensitive check returning `{ success: true, hasSubmitted: boolean }`.
 
 ### DELETE `/api/:uid/wishes/:id`
 
-Deletes a specific wish (admin function).
-
-**Parameters:**
-
-| Name  | Type   | Description        |
-| ----- | ------ | ------------------ |
-| `uid` | string | Wedding identifier |
-| `id`  | number | Wish ID to delete  |
+Deletes a wish by numeric `id` scoped to `:uid` (admin operation).
 
 ### GET `/api/:uid/stats`
 
-Returns attendance statistics.
+Returns RSVP counts (including private RSVPs) and family headcounts: `attending`, `not_attending`, `maybe`, `total`, `attending_adults`, `attending_children`, `attending_guests`.
 
-**Response:**
-
-```json
-{
-  "attending": 45,
-  "not_attending": 12,
-  "maybe": 8,
-  "total": 65
-}
-```
-
-## Error Responses
-
-All endpoints return validation errors in this format:
+## Error Envelope & Status Codes
 
 ```json
 {
   "success": false,
-  "error": {
-    "issues": [
-      {
-        "path": ["name"],
-        "message": "Name must be less than 100 characters"
-      }
-    ]
-  }
+  "error": "Message",
+  "code": "ERROR_CODE",
+  "correlationId": "uuid"
 }
 ```
 
-## HTTP Status Codes
-
-| Code | Meaning          |
-| ---- | ---------------- |
-| 200  | Success          |
-| 201  | Created          |
-| 204  | No Content       |
-| 400  | Validation Error |
-| 404  | Not Found        |
-| 409  | Conflict         |
-| 500  | Server Error     |
+`200` OK / Idempotent Replay | `201` Created | `400` Validation Error | `404` Not Found / Inactive | `409` Duplicate Wish | `429` Rate Limited | `500` Server Error

@@ -1,51 +1,69 @@
 const API_URL = import.meta.env.VITE_API_URL || "";
 
-/**
- * Fetch all wishes for an invitation
- * @param {string} uid - Invitation UID
- * @param {object} options - Query options (limit, offset)
- * @returns {Promise<object>} Response with wishes data
- */
-export async function fetchWishes(uid, options = {}) {
-  const { limit = 50, offset = 0 } = options;
-  // Добавили window.location.origin, чтобы не было ошибки при пустом API_URL
-  const url = new URL(`${API_URL}/api/${uid}/wishes`, window.location.origin);
-  url.searchParams.set("limit", limit);
-  url.searchParams.set("offset", offset);
-
-  const response = await fetch(url);
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to fetch wishes");
+async function parseJsonSafe(response) {
+  try {
+    return await response.json();
+  } catch {
+    return {};
   }
-  const json = await response.json();
-  return json.data || json; // <-- РАСПАКОВКА ДАННЫХ
+}
+
+function createApiError(response, json, fallbackMessage) {
+  const error = new Error(json?.error || fallbackMessage);
+  error.status = response.status;
+  error.code = json?.code;
+  return error;
 }
 
 /**
- * Create a new wish
+ * Fetch public wishes for an invitation
  * @param {string} uid - Invitation UID
- * @param {object} wishData - Wish data (name, message, attendance)
- * @returns {Promise<object>} Response with created wish
+ * @param {object} options - Query options (limit, offset)
+ * @returns {Promise<Array>} Wishes list
+ */
+export async function fetchWishes(uid, options = {}) {
+  const { limit = 50, offset = 0 } = options;
+  const url = new URL(`${API_URL}/api/${uid}/wishes`, window.location.origin);
+  url.searchParams.set("limit", String(limit));
+  url.searchParams.set("offset", String(offset));
+
+  const response = await fetch(url);
+  const json = await parseJsonSafe(response);
+
+  if (!response.ok) {
+    throw createApiError(response, json, "Failed to fetch wishes");
+  }
+  return json.data || json;
+}
+
+/**
+ * Create a new wish / RSVP
+ * Supports legacy (`name`, `attendance`) and SaaS (`guest_name`, `attendance_status`,
+ * `adults_count`, `children_count`, `is_public`, `idempotency_key`) fields.
+ * @param {string} uid - Invitation UID
+ * @param {object} wishData - Wish/RSVP payload
+ * @returns {Promise<object>} Created (or idempotently replayed) wish object
  */
 export async function createWish(uid, wishData) {
+  const headers = {
+    "Content-Type": "application/json",
+  };
+  if (wishData?.idempotency_key) {
+    headers["X-Idempotency-Key"] = wishData.idempotency_key;
+  }
+
   const response = await fetch(`${API_URL}/api/${uid}/wishes`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers,
     body: JSON.stringify(wishData),
   });
 
-  const json = await response.json();
+  const json = await parseJsonSafe(response);
 
   if (!response.ok) {
-    // Preserve error code for duplicate wish detection
-    const error = new Error(json.error || "Failed to create wish");
-    error.code = json.code;
-    throw error;
+    throw createApiError(response, json, "Failed to create wish");
   }
-  return json.data || json; // <-- РАСПАКОВКА ДАННЫХ
+  return json.data || json;
 }
 
 /**
@@ -58,12 +76,12 @@ export async function checkWishSubmitted(uid, name) {
   const response = await fetch(
     `${API_URL}/api/${uid}/wishes/check/${encodeURIComponent(name)}`,
   );
+  const json = await parseJsonSafe(response);
+
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to check wish status");
+    throw createApiError(response, json, "Failed to check wish status");
   }
-  const json = await response.json();
-  return json.data !== undefined ? json.data : json; // <-- РАСПАКОВКА ДАННЫХ
+  return json.data !== undefined ? json.data : json;
 }
 
 /**
@@ -76,41 +94,49 @@ export async function deleteWish(uid, wishId) {
   const response = await fetch(`${API_URL}/api/${uid}/wishes/${wishId}`, {
     method: "DELETE",
   });
+  const json = await parseJsonSafe(response);
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to delete wish");
+    throw createApiError(response, json, "Failed to delete wish");
   }
-  const json = await response.json();
-  return json.data || json; // <-- РАСПАКОВКА ДАННЫХ
+  return json.data || json;
 }
 
 /**
- * Get attendance statistics
+ * Get attendance and family headcount statistics
  * @param {string} uid - Invitation UID
  * @returns {Promise<object>} Response with stats data
  */
 export async function fetchAttendanceStats(uid) {
   const response = await fetch(`${API_URL}/api/${uid}/stats`);
+  const json = await parseJsonSafe(response);
+
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to fetch stats");
+    throw createApiError(response, json, "Failed to fetch stats");
   }
-  const json = await response.json();
-  return json.data || json; // <-- РАСПАКОВКА ДАННЫХ
+  return json.data || json;
 }
 
 /**
  * Get invitation details
  * @param {string} uid - Invitation UID
- * @returns {Promise<object>} Response with invitation data
+ * @param {object} [options] - Optional query params (lang: "kz" | "ru")
+ * @returns {Promise<object>} Invitation data
  */
-export async function fetchInvitation(uid) {
-  const response = await fetch(`${API_URL}/api/invitation/${uid}`);
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Failed to fetch invitation");
+export async function fetchInvitation(uid, options = {}) {
+  const url = new URL(
+    `${API_URL}/api/invitation/${uid}`,
+    window.location.origin,
+  );
+  if (options.lang) {
+    url.searchParams.set("lang", options.lang);
   }
-  const json = await response.json();
-  return json.data || json; // <-- ГЛАВНАЯ РАСПАКОВКА (Исправляет белый экран!)
+
+  const response = await fetch(url);
+  const json = await parseJsonSafe(response);
+
+  if (!response.ok) {
+    throw createApiError(response, json, "Failed to fetch invitation");
+  }
+  return json.data || json;
 }

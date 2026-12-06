@@ -1,88 +1,68 @@
 /**
  * Invitation Feature - API Routes
- * Handles fetching invitation data with all related entities
+ * Handles fetching active invitation data with normalized localized agenda.
  */
 
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { uidParamSchema } from "../../schemas.js";
+import { uidParamSchema, invitationQuerySchema } from "../../schemas.js";
 import { getDbClient } from "../../lib/db-client.js";
+import { errorResponse, logOperationError } from "../../lib/logger.js";
+import { formatInvitationResponse } from "./mapper.js";
 
 const invitationRoutes = new Hono();
 
 /**
- * GET /invitation/:uid
- * Get invitation by UID with all related data (agenda, banks)
+ * GET /api/invitation/:uid
+ * Fetch an active invitation by slug UID with ordered agenda items.
  */
 invitationRoutes.get(
   "/:uid",
   zValidator("param", uidParamSchema),
+  zValidator("query", invitationQuerySchema),
   async (c) => {
     const { uid } = c.req.valid("param");
+    const { lang } = c.req.valid("query");
 
     try {
       const pool = await getDbClient(c);
 
-      // Get invitation details
       const invitationResult = await pool.query(
-        "SELECT * FROM invitations WHERE uid = $1",
+        `SELECT id, uid, owner_id, event_type, template_id, is_active,
+                TO_CHAR(event_date, 'YYYY-MM-DD') AS event_date,
+                content, created_at, updated_at
+         FROM invitations
+         WHERE uid = $1 AND is_active = TRUE`,
         [uid],
       );
 
       if (invitationResult.rows.length === 0) {
-        return c.json({ success: false, error: "Invitation not found" }, 404);
+        return errorResponse(c, 404, "Invitation not found", "NOT_FOUND");
       }
 
       const invitation = invitationResult.rows[0];
 
-      // Get agenda items
       const agendaResult = await pool.query(
-        "SELECT id, title, date, start_time, end_time, location, address FROM agenda WHERE invitation_uid = $1 ORDER BY order_index, date",
-        [uid],
+        `SELECT id, sort_order,
+                TO_CHAR(event_date, 'YYYY-MM-DD') AS event_date,
+                time_label, start_time, end_time,
+                title, description, location, address
+         FROM agenda
+         WHERE invitation_id = $1
+         ORDER BY sort_order ASC, id ASC`,
+        [invitation.id],
       );
 
-      // Get bank accounts
-      const banksResult = await pool.query(
-        "SELECT id, bank, account_number, account_name FROM banks WHERE invitation_uid = $1 ORDER BY order_index",
-        [uid],
+      const data = formatInvitationResponse(
+        invitation,
+        agendaResult.rows,
+        lang,
       );
-
-      // Format the response to match frontend config structure
-      const data = {
-        title: invitation.title,
-        description: invitation.description,
-        groomName: invitation.groom_name,
-        brideName: invitation.bride_name,
-        parentGroom: invitation.parent_groom,
-        parentBride: invitation.parent_bride,
-        date: invitation.wedding_date,
-        time: invitation.time,
-        location: invitation.location,
-        address: invitation.address,
-        maps_url: invitation.maps_url,
-        maps_embed: invitation.maps_embed,
-        ogImage: invitation.og_image,
-        favicon: invitation.favicon,
-        audio: invitation.audio,
-        agenda: agendaResult.rows.map((a) => ({
-          title: a.title,
-          date: a.date,
-          startTime: a.start_time,
-          endTime: a.end_time,
-          location: a.location,
-          address: a.address,
-        })),
-        banks: banksResult.rows.map((b) => ({
-          bank: b.bank,
-          accountNumber: b.account_number,
-          accountName: b.account_name,
-        })),
-      };
 
       return c.json({ success: true, data });
     } catch (error) {
-      console.error("Error fetching invitation:", error);
-      return c.json({ success: false, error: "Internal server error" }, 500);
+      logOperationError(c, "get_invitation", error, { uid });
+      return errorResponse(c, 500, "Internal server error", "INTERNAL_ERROR");
     }
   },
 );

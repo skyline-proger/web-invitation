@@ -1,77 +1,102 @@
 /**
- * Sakeenah API Server
- * Hono-based REST API for wedding invitations
- *
- * Features:
- * - Invitation: Fetch invitation data with agenda and bank accounts
- * - Wishes: Guest wishes/RSVP management
+ * MyShaqyru.kz (Sakeenah) API Server
+ * Consolidated Hono REST API for multi-tenant event invitations & RSVPs.
  */
 
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { logger } from "hono/logger";
 import { zValidator } from "@hono/zod-validator";
 
-// Feature routes
 import { invitationRoutes } from "./features/invitation/index.js";
-import { wishesRoutes } from "./features/wishes/index.js";
-import { uidParamSchema } from "./schemas.js";
+import {
+  wishesRoutes,
+  createWishForUid,
+  getStatsForUid,
+} from "./features/wishes/index.js";
+import { createWishWithUidSchema, uidParamSchema } from "./schemas.js";
 import { getDbClient } from "./lib/db-client.js";
+import {
+  errorResponse,
+  logOperationError,
+  requestObservability,
+} from "./lib/logger.js";
 
-// Create main app and API sub-app
 const app = new Hono();
 const api = new Hono();
 
 // ============ Middleware ============
 
-app.use("*", logger());
+app.use("*", requestObservability());
 app.use(
   "*",
   cors({
     origin: (origin) => origin || "*",
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization"],
+    allowHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-Idempotency-Key",
+      "X-Request-Id",
+    ],
     credentials: true,
   }),
 );
 
+// ============ Error Fallback ============
+
+app.onError((error, c) => {
+  logOperationError(c, "unhandled_api_error", error);
+  return errorResponse(c, 500, "Internal server error", "INTERNAL_ERROR");
+});
 
 // ============ Mount Feature Routes ============
 
-// Invitation routes: /api/invitation/:uid
+// Invitation routes: GET /api/invitation/:uid
 api.route("/invitation", invitationRoutes);
 
-// Wishes routes: /api/:uid/wishes/*
+// Flat RSVP alias: POST /api/wishes (accepts uid or invitation_uid in JSON body)
+api.post("/wishes", zValidator("json", createWishWithUidSchema), async (c) => {
+  const { uid, ...payload } = c.req.valid("json");
+
+  try {
+    const pool = await getDbClient(c);
+    const outcome = await createWishForUid(c, pool, uid, payload);
+
+    if (!outcome.ok) {
+      return errorResponse(c, outcome.status, outcome.error, outcome.code);
+    }
+
+    return c.json({ success: true, data: outcome.data }, outcome.status);
+  } catch (error) {
+    logOperationError(c, "create_wish_alias", error, { uid });
+    return errorResponse(c, 500, "Internal server error", "INTERNAL_ERROR");
+  }
+});
+
+// Scoped wishes routes: /api/:uid/wishes/*
 api.route("/:uid/wishes", wishesRoutes);
 
-// Stats route (related to wishes but at /:uid level)
+// Attendance & family headcount stats: GET /api/:uid/stats
 api.get("/:uid/stats", zValidator("param", uidParamSchema), async (c) => {
   const { uid } = c.req.valid("param");
 
   try {
     const pool = await getDbClient(c);
-    const result = await pool.query(
-      `SELECT
-          COUNT(*) FILTER (WHERE attendance = 'ATTENDING') as attending,
-          COUNT(*) FILTER (WHERE attendance = 'NOT_ATTENDING') as not_attending,
-          COUNT(*) FILTER (WHERE attendance = 'MAYBE') as maybe,
-          COUNT(*) as total
-       FROM wishes
-       WHERE invitation_uid = $1`,
-      [uid],
-    );
+    const outcome = await getStatsForUid(pool, uid);
 
-    return c.json({ success: true, data: result.rows[0] });
+    if (!outcome.ok) {
+      return errorResponse(c, outcome.status, outcome.error, outcome.code);
+    }
+
+    return c.json({ success: true, data: outcome.data });
   } catch (error) {
-    console.error("Error fetching stats:", error);
-    return c.json({ success: false, error: "Internal server error" }, 500);
+    logOperationError(c, "get_stats", error, { uid });
+    return errorResponse(c, 500, "Internal server error", "INTERNAL_ERROR");
   }
 });
 
 // ============ Mount API Routes ============
 
 app.route("/api", api);
-
-// ============ Export ============
 
 export default app;

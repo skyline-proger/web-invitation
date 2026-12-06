@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Clock, MapPin, CalendarPlus, X, Chrome } from "lucide-react";
-import { formatEventDate } from "@/lib/format-event-date";
+import { MapPin, CalendarPlus, X, Chrome } from "lucide-react";
 
 const Modal = ({ isOpen, onClose, children }) => {
   return (
@@ -37,11 +36,28 @@ const Modal = ({ isOpen, onClose, children }) => {
 const SingleEventCard = ({ eventData, index }) => {
   const [showCalendarModal, setShowCalendarModal] = useState(false);
 
+  const displayTime =
+    eventData.startTime?.substring(0, 5) ||
+    eventData.time_label?.split("-")[0]?.trim() ||
+    eventData.time_label ||
+    "";
+
   const googleCalendarLink = () => {
-    const startDate = new Date(`${eventData.date}T${eventData.startTime}:00`);
-    const endDate = new Date(`${eventData.date}T${eventData.endTime}:00`);
-    const formatDate = (date) => date.toISOString().replace(/-|:|\.\d+/g, "");
-    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(eventData.title)}&dates=${formatDate(startDate)}/${formatDate(endDate)}&details=${encodeURIComponent(eventData.description)}&location=${encodeURIComponent(eventData.location)}&ctz=${eventData.timeZone}`;
+    const datePart = String(eventData.date || "").slice(0, 10);
+    const startPart = (eventData.startTime || "18:00").substring(0, 5);
+    const endPart = (eventData.endTime || startPart).substring(0, 5);
+    const startDate = new Date(`${datePart}T${startPart}:00`);
+    const endDate = new Date(`${datePart}T${endPart}:00`);
+    const formatDate = (date) =>
+      Number.isNaN(date.getTime())
+        ? ""
+        : date.toISOString().replace(/-|:|\.\d+/g, "");
+    const datesParam =
+      formatDate(startDate) && formatDate(endDate)
+        ? `&dates=${formatDate(startDate)}/${formatDate(endDate)}`
+        : "";
+    const timeZone = eventData.timeZone || "Asia/Almaty";
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(eventData.title || "")}${datesParam}&details=${encodeURIComponent(eventData.description || "")}&location=${encodeURIComponent(eventData.location || "")}&ctz=${encodeURIComponent(timeZone)}`;
   };
 
   return (
@@ -53,7 +69,7 @@ const SingleEventCard = ({ eventData, index }) => {
           whileInView={{ opacity: 1 }}
           className="text-4xl font-serif font-light tracking-tighter text-primary/80"
         >
-          {eventData.startTime?.substring(0, 5)}
+          {displayTime}
         </motion.span>
       </div>
 
@@ -74,7 +90,7 @@ const SingleEventCard = ({ eventData, index }) => {
       >
         <div className="flex items-center gap-3 mb-2 md:hidden">
           <span className="text-2xl font-serif font-bold text-primary">
-            {eventData.startTime?.substring(0, 5)}
+            {displayTime}
           </span>
         </div>
 

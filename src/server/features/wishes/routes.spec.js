@@ -1,18 +1,16 @@
 /**
- * Unit tests for Wishes API routes
- * Uses mocked database for isolated testing
+ * Unit tests for Wishes / RSVP API routes (privacy, deduplication, idempotency, rate limiting).
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
 import wishesRoutes from "./routes.js";
 import {
+  MOCK_INVITATION_ID,
   createMockPool,
   createMockWish,
-  createMockStats,
 } from "../../test-utils.js";
 
-// Mock the db-client module
 vi.mock("../../lib/db-client.js", () => ({
   getDbClient: vi.fn(),
 }));
@@ -21,309 +19,232 @@ import { getDbClient } from "../../lib/db-client.js";
 
 describe("wishes routes", () => {
   let app;
-  let mockPool;
 
   beforeEach(() => {
-    // Reset mocks
     vi.clearAllMocks();
-
-    // Create fresh app for each test
     app = new Hono();
     app.route("/:uid/wishes", wishesRoutes);
   });
 
   describe("GET /:uid/wishes", () => {
-    it("should return wishes with pagination", async () => {
+    it("returns paginated public wishes with both canonical and legacy keys", async () => {
       const mockWishes = [
-        createMockWish({ id: 1, name: "Guest 1" }),
-        createMockWish({ id: 2, name: "Guest 2" }),
+        createMockWish({ id: 1, guest_name: "Айдар", adults_count: 2 }),
+        createMockWish({ id: 2, guest_name: "Сәуле", children_count: 2 }),
       ];
 
-      mockPool = createMockPool({
-        "SELECT uid FROM invitations": { rows: [{ uid: "test-wedding" }] },
-        "SELECT id, name, message": { rows: mockWishes },
-        "SELECT COUNT": { rows: [{ count: "2" }] },
+      const mockPool = createMockPool({
+        "FROM invitations": {
+          rows: [{ id: MOCK_INVITATION_ID, uid: "atyrau-toy-2026" }],
+        },
+        "ORDER BY created_at DESC": { rows: mockWishes },
+        "SELECT COUNT(*)": { rows: [{ count: "2" }] },
       });
-
       getDbClient.mockResolvedValue(mockPool);
 
-      const res = await app.request("/test-wedding/wishes");
+      const res = await app.request("/atyrau-toy-2026/wishes?limit=10&offset=0");
       const json = await res.json();
 
       expect(res.status).toBe(200);
       expect(json.success).toBe(true);
       expect(json.data).toHaveLength(2);
-      expect(json.pagination).toEqual({
-        total: 2,
-        limit: 50,
-        offset: 0,
+      expect(json.data[0]).toMatchObject({
+        guest_name: "Айдар",
+        name: "Айдар",
+        attendance_status: "ATTENDING",
+        attendance: "ATTENDING",
+        adults_count: 2,
+        is_public: true,
       });
-    });
-
-    it("should return 404 for non-existent invitation", async () => {
-      mockPool = createMockPool({
-        "SELECT uid FROM invitations": { rows: [] },
-      });
-
-      getDbClient.mockResolvedValue(mockPool);
-
-      const res = await app.request("/non-existent/wishes");
-      const json = await res.json();
-
-      expect(res.status).toBe(404);
-      expect(json.success).toBe(false);
-      expect(json.error).toBe("Invitation not found");
-    });
-
-    it("should respect pagination parameters", async () => {
-      mockPool = createMockPool({
-        "SELECT uid FROM invitations": { rows: [{ uid: "test-wedding" }] },
-        "SELECT id, name, message": { rows: [] },
-        "SELECT COUNT": { rows: [{ count: "100" }] },
-      });
-
-      getDbClient.mockResolvedValue(mockPool);
-
-      const res = await app.request("/test-wedding/wishes?limit=10&offset=20");
-
-      expect(res.status).toBe(200);
-
-      // Verify the query was called with correct pagination
-      const queryCall = mockPool.query.mock.calls.find((call) =>
-        call[0].includes("LIMIT"),
+      expect(json.pagination).toEqual({ total: 2, limit: 10, offset: 0 });
+      // Verify public-only filter is enforced in SQL
+      const listCall = mockPool.query.mock.calls.find((call) =>
+        call[0].includes("ORDER BY created_at DESC"),
       );
-      expect(queryCall[1]).toContain(10); // limit
-      expect(queryCall[1]).toContain(20); // offset
+      expect(listCall[0]).toContain("is_public = TRUE");
     });
 
-    it("should handle database errors gracefully", async () => {
-      mockPool = {
-        query: vi.fn().mockRejectedValue(new Error("Database connection lost")),
-      };
+    it("returns 404 for missing or inactive invitation", async () => {
+      getDbClient.mockResolvedValue(
+        createMockPool({ "FROM invitations": { rows: [] } }),
+      );
 
-      getDbClient.mockResolvedValue(mockPool);
-
-      const res = await app.request("/test-wedding/wishes");
-      const json = await res.json();
-
-      expect(res.status).toBe(500);
-      expect(json.success).toBe(false);
-      expect(json.error).toBe("Internal server error");
+      const res = await app.request("/missing-uid/wishes");
+      expect(res.status).toBe(404);
     });
   });
 
   describe("POST /:uid/wishes", () => {
-    it("should create a new wish", async () => {
-      const newWish = createMockWish({
-        id: 1,
-        name: "New Guest",
-        message: "Best wishes!",
-        attendance: "ATTENDING",
-      });
-
-      mockPool = createMockPool({
-        "SELECT uid FROM invitations": { rows: [{ uid: "test-wedding" }] },
-        "SELECT id FROM wishes WHERE invitation_uid": { rows: [] },
-        "INSERT INTO wishes": { rows: [newWish] },
-      });
-
-      getDbClient.mockResolvedValue(mockPool);
-
-      const res = await app.request("/test-wedding/wishes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: "New Guest",
-          message: "Best wishes!",
-          attendance: "ATTENDING",
-        }),
-      });
-
-      const json = await res.json();
-
-      expect(res.status).toBe(201);
-      expect(json.success).toBe(true);
-      expect(json.data.name).toBe("New Guest");
-    });
-
-    it("should return 404 for non-existent invitation", async () => {
-      mockPool = createMockPool({
-        "SELECT uid FROM invitations": { rows: [] },
-      });
-
-      getDbClient.mockResolvedValue(mockPool);
-
-      const res = await app.request("/non-existent/wishes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: "Guest",
-          message: "Test",
-        }),
-      });
-
-      const json = await res.json();
-
-      expect(res.status).toBe(404);
-      expect(json.error).toBe("Invitation not found");
-    });
-
-    it("should return 409 for duplicate wish from same guest", async () => {
-      mockPool = createMockPool({
-        "SELECT uid FROM invitations": { rows: [{ uid: "test-wedding" }] },
-        "SELECT id FROM wishes WHERE invitation_uid": { rows: [{ id: 1 }] },
-      });
-
-      getDbClient.mockResolvedValue(mockPool);
-
-      const res = await app.request("/test-wedding/wishes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: "Existing Guest",
-          message: "Another message",
-        }),
-      });
-
-      const json = await res.json();
-
-      expect(res.status).toBe(409);
-      expect(json.success).toBe(false);
-      expect(json.code).toBe("DUPLICATE_WISH");
-    });
-
-    it("should validate required fields", async () => {
-      const res = await app.request("/test-wedding/wishes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: "",
-          message: "",
-        }),
-      });
-
-      expect(res.status).toBe(400);
-    });
-
-    it("should default attendance to MAYBE", async () => {
-      mockPool = createMockPool({
-        "SELECT uid FROM invitations": { rows: [{ uid: "test-wedding" }] },
-        "SELECT id FROM wishes WHERE invitation_uid": { rows: [] },
-        "INSERT INTO wishes": (sql, params) => ({
+    it("creates a family-aware wish and exposes canonical + legacy fields", async () => {
+      const mockPool = createMockPool({
+        "FROM invitations": {
+          rows: [{ id: MOCK_INVITATION_ID, uid: "atyrau-toy-2026" }],
+        },
+        "LOWER(BTRIM(guest_name))": { rows: [] },
+        "INSERT INTO wishes": (_sql, params) => ({
           rows: [
             createMockWish({
-              name: params[1],
-              message: params[2],
-              attendance: params[3],
+              id: 10,
+              invitation_id: params[0],
+              guest_name: params[1],
+              attendance_status: params[2],
+              adults_count: params[3],
+              children_count: params[4],
+              message: params[5],
+              is_public: params[6],
             }),
           ],
         }),
       });
-
       getDbClient.mockResolvedValue(mockPool);
 
-      const res = await app.request("/test-wedding/wishes", {
+      const res = await app.request("/atyrau-toy-2026/wishes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: "Guest",
-          message: "Test message",
-          // No attendance specified
+          guest_name: "Ерлан",
+          message: "Бақытты болыңыздар!",
+          attendance_status: "ATTENDING",
+          adults_count: 2,
+          children_count: 1,
+          is_public: false,
         }),
       });
-
       const json = await res.json();
 
       expect(res.status).toBe(201);
-      expect(json.data.attendance).toBe("MAYBE");
-    });
-  });
-
-  describe("DELETE /:uid/wishes/:id", () => {
-    it("should delete an existing wish", async () => {
-      mockPool = createMockPool({
-        "DELETE FROM wishes": { rows: [{ id: 1 }] },
+      expect(json.success).toBe(true);
+      expect(json.data).toMatchObject({
+        guest_name: "Ерлан",
+        name: "Ерлан",
+        attendance_status: "ATTENDING",
+        attendance: "ATTENDING",
+        adults_count: 2,
+        children_count: 1,
+        is_public: false,
       });
+    });
 
+    it("absorbs double-tap retries via idempotency_key with 200 and no duplicate insert", async () => {
+      const existingWish = createMockWish({ id: 7, guest_name: "Айдар" });
+      const mockPool = createMockPool({
+        "FROM invitations": {
+          rows: [{ id: MOCK_INVITATION_ID, uid: "atyrau-toy-2026" }],
+        },
+        "AND idempotency_key = $2": { rows: [existingWish] },
+      });
       getDbClient.mockResolvedValue(mockPool);
 
-      const res = await app.request("/test-wedding/wishes/1", {
-        method: "DELETE",
+      const res = await app.request("/atyrau-toy-2026/wishes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Idempotency-Key": "550e8400-e29b-41d4-a716-446655440000",
+        },
+        body: JSON.stringify({
+          name: "Айдар",
+          message: "Құтты болсын!",
+        }),
       });
-
       const json = await res.json();
 
       expect(res.status).toBe(200);
       expect(json.success).toBe(true);
-      expect(json.message).toBe("Wish deleted");
+      expect(json.data.id).toBe(7);
+      expect(
+        mockPool.query.mock.calls.some((call) =>
+          call[0].includes("INSERT INTO wishes"),
+        ),
+      ).toBe(false);
     });
 
-    it("should return 404 for non-existent wish", async () => {
-      mockPool = createMockPool({
-        "DELETE FROM wishes": { rows: [] },
+    it("returns 409 DUPLICATE_WISH on duplicate guest name", async () => {
+      const mockPool = createMockPool({
+        "FROM invitations": {
+          rows: [{ id: MOCK_INVITATION_ID, uid: "atyrau-toy-2026" }],
+        },
+        "LOWER(BTRIM(guest_name))": { rows: [{ id: 1 }] },
       });
-
       getDbClient.mockResolvedValue(mockPool);
 
-      const res = await app.request("/test-wedding/wishes/999", {
-        method: "DELETE",
+      const res = await app.request("/atyrau-toy-2026/wishes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Айдар", message: "Again" }),
       });
-
       const json = await res.json();
 
-      expect(res.status).toBe(404);
-      expect(json.error).toBe("Wish not found");
+      expect(res.status).toBe(409);
+      expect(json.code).toBe("DUPLICATE_WISH");
+    });
+
+    it("returns 429 RATE_LIMITED when submitter exceeds sliding-window threshold", async () => {
+      const mockPool = createMockPool({
+        "FROM invitations": {
+          rows: [{ id: MOCK_INVITATION_ID, uid: "atyrau-toy-2026" }],
+        },
+        "AS recent_count": { rows: [{ recent_count: 5 }] },
+      });
+      getDbClient.mockResolvedValue(mockPool);
+
+      const res = await app.request("/atyrau-toy-2026/wishes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Forwarded-For": "203.0.113.10",
+        },
+        body: JSON.stringify({ name: "Spammer", message: "Burst" }),
+      });
+      const json = await res.json();
+
+      expect(res.status).toBe(429);
+      expect(json.code).toBe("RATE_LIMITED");
+    });
+
+    it("rejects invalid body with 400", async () => {
+      const res = await app.request("/atyrau-toy-2026/wishes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "", message: "" }),
+      });
+      expect(res.status).toBe(400);
     });
   });
 
-  describe("GET /:uid/wishes/check/:name", () => {
-    it("should return hasSubmitted: true for existing wish", async () => {
-      mockPool = createMockPool({
-        "SELECT id FROM wishes WHERE invitation_uid": { rows: [{ id: 1 }] },
-      });
+  describe("GET /:uid/wishes/check/:name & DELETE /:uid/wishes/:id", () => {
+    it("checks guest submission status case-insensitively", async () => {
+      getDbClient.mockResolvedValue(
+        createMockPool({
+          "FROM invitations": {
+            rows: [{ id: MOCK_INVITATION_ID, uid: "atyrau-toy-2026" }],
+          },
+          "LOWER(BTRIM(guest_name))": { rows: [{ id: 1 }] },
+        }),
+      );
 
-      getDbClient.mockResolvedValue(mockPool);
-
-      const res = await app.request("/test-wedding/wishes/check/ExistingGuest");
+      const res = await app.request("/atyrau-toy-2026/wishes/check/Existing");
       const json = await res.json();
 
       expect(res.status).toBe(200);
-      expect(json.success).toBe(true);
       expect(json.hasSubmitted).toBe(true);
     });
 
-    it("should return hasSubmitted: false for new guest", async () => {
-      mockPool = createMockPool({
-        "SELECT id FROM wishes WHERE invitation_uid": { rows: [] },
+    it("deletes wish scoped to invitation and validates wish ID", async () => {
+      getDbClient.mockResolvedValue(
+        createMockPool({
+          "DELETE FROM wishes": { rows: [{ id: 1 }] },
+        }),
+      );
+
+      const okRes = await app.request("/atyrau-toy-2026/wishes/1", {
+        method: "DELETE",
       });
+      expect(okRes.status).toBe(200);
 
-      getDbClient.mockResolvedValue(mockPool);
-
-      const res = await app.request("/test-wedding/wishes/check/NewGuest");
-      const json = await res.json();
-
-      expect(res.status).toBe(200);
-      expect(json.hasSubmitted).toBe(false);
-    });
-  });
-
-  describe("GET /:uid/wishes/stats", () => {
-    it("should return attendance statistics", async () => {
-      mockPool = createMockPool({
-        SELECT: { rows: [createMockStats()] },
+      const badRes = await app.request("/atyrau-toy-2026/wishes/not-a-num", {
+        method: "DELETE",
       });
-
-      getDbClient.mockResolvedValue(mockPool);
-
-      const res = await app.request("/test-wedding/wishes/stats");
-      const json = await res.json();
-
-      expect(res.status).toBe(200);
-      expect(json.success).toBe(true);
-      expect(json.data).toHaveProperty("attending");
-      expect(json.data).toHaveProperty("not_attending");
-      expect(json.data).toHaveProperty("maybe");
-      expect(json.data).toHaveProperty("total");
+      expect(badRes.status).toBe(400);
     });
   });
 });

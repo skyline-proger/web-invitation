@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Multi-tenant SaaS PostgreSQL schema (`users`, `invitations` with `event_type`/`template_id`/`is_active`/`content` JSONB, localized `agenda`, family-aware `wishes` with `adults_count`/`children_count`/`is_public`) plus idempotent migration (`src/server/db/migrations/002-saas-schema-refactor.sql`) and `bun run db:migrate` runner
+- `idempotency_key` double-tap deduplication, `submitter_hash` sliding-window rate limiting (`429 RATE_LIMITED`), `POST /api/wishes` compatibility alias, family headcount stats, and `X-Request-Id` structured observability middleware
 - **Name input lock**: Guest name field automatically disabled when detected from invitation URL/localStorage to prevent impersonation (afc8be6)
 - **Inline error messages**: Beautiful animated error banners replacing browser alert() dialogs for better UX (5155c57)
 - AlertCircle icon for error state visualization in wishes form (5155c57)
@@ -22,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fixed `wishes.jsx` post-submit `onSuccess` cache update, form reset, and confetti (previously skipped because `createWish` returns unwrapped `json.data`)
+- Cached singleton `pg.Pool` per `DATABASE_URL` in `src/server/lib/db-client.js`, removed hardcoded `Asia/Jakarta` wish timestamp shifts, and formatted `event_date` as `YYYY-MM-DD` for calendar links
 - Added Vite `/api` dev proxy (`vite.config.js`) and pointed `dev:server`/`server` scripts to `api/server.js` so local `/api/*` requests return JSON from Hono instead of `index.html`
 - Updated `AGENTS.md` to document the Vercel + Neon PostgreSQL stack, `.env.local` setup, and Vitest commands
 - Non-intrusive error handling that doesn't block UI interaction (5155c57)

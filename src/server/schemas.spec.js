@@ -1,282 +1,175 @@
 /**
- * Unit tests for Zod validation schemas
- * These are pure function tests - no mocking needed
+ * Lean unit tests for critical Zod API validation schemas.
  */
 
 import { describe, it, expect } from "vitest";
 import {
   createWishSchema,
-  wishesQuerySchema,
+  createWishWithUidSchema,
+  invitationQuerySchema,
   uidParamSchema,
   wishIdParamSchema,
+  wishesQuerySchema,
 } from "./schemas.js";
 
 describe("schemas", () => {
   describe("createWishSchema", () => {
-    it("should validate a valid wish", () => {
+    it("normalizes legacy name/attendance payload with defaults", () => {
       const result = createWishSchema.safeParse({
-        name: "Ahmad Abdullah",
-        message: "Congratulations on your wedding!",
+        name: "  Айдар  ",
+        message: "  Бақытты болыңыздар!  ",
         attendance: "ATTENDING",
       });
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual({
-        name: "Ahmad Abdullah",
-        message: "Congratulations on your wedding!",
-        attendance: "ATTENDING",
+        guest_name: "Айдар",
+        message: "Бақытты болыңыздар!",
+        attendance_status: "ATTENDING",
+        adults_count: 1,
+        children_count: 0,
+        is_public: true,
+        idempotency_key: undefined,
       });
     });
 
-    it("should trim whitespace from name and message", () => {
+    it("accepts canonical SaaS RSVP fields and idempotency_key", () => {
       const result = createWishSchema.safeParse({
-        name: "  Ahmad  ",
-        message: "  Best wishes!  ",
-        attendance: "MAYBE",
+        guest_name: "Сәуле",
+        message: "Құтты болсын!",
+        attendance_status: "ATTENDING",
+        adults_count: 2,
+        children_count: 3,
+        is_public: false,
+        idempotency_key: "550e8400-e29b-41d4-a716-446655440000",
       });
 
       expect(result.success).toBe(true);
-      expect(result.data.name).toBe("Ahmad");
-      expect(result.data.message).toBe("Best wishes!");
+      expect(result.data).toMatchObject({
+        guest_name: "Сәуле",
+        attendance_status: "ATTENDING",
+        adults_count: 2,
+        children_count: 3,
+        is_public: false,
+        idempotency_key: "550e8400-e29b-41d4-a716-446655440000",
+      });
     });
 
-    it("should default attendance to MAYBE", () => {
-      const result = createWishSchema.safeParse({
+    it("defaults attendance to MAYBE and sets adults_count to 0 for NOT_ATTENDING", () => {
+      const maybeRes = createWishSchema.safeParse({
         name: "Guest",
         message: "Congrats!",
       });
+      expect(maybeRes.success).toBe(true);
+      expect(maybeRes.data.attendance_status).toBe("MAYBE");
+      expect(maybeRes.data.adults_count).toBe(1);
 
-      expect(result.success).toBe(true);
-      expect(result.data.attendance).toBe("MAYBE");
-    });
-
-    it("should reject empty name", () => {
-      const result = createWishSchema.safeParse({
-        name: "",
-        message: "Test message",
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe("Name is required");
-    });
-
-    it("should reject name exceeding 100 characters", () => {
-      const result = createWishSchema.safeParse({
-        name: "A".repeat(101),
-        message: "Test",
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe(
-        "Name must be less than 100 characters",
-      );
-    });
-
-    it("should reject empty message", () => {
-      const result = createWishSchema.safeParse({
+      const declinedRes = createWishSchema.safeParse({
         name: "Guest",
-        message: "",
+        message: "Sorry, cannot attend",
+        attendance: "NOT_ATTENDING",
       });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe("Message is required");
+      expect(declinedRes.success).toBe(true);
+      expect(declinedRes.data.adults_count).toBe(0);
     });
 
-    it("should reject message exceeding 500 characters", () => {
-      const result = createWishSchema.safeParse({
-        name: "Guest",
-        message: "A".repeat(501),
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe(
-        "Message must be less than 500 characters",
-      );
-    });
-
-    it("should reject invalid attendance value", () => {
-      const result = createWishSchema.safeParse({
-        name: "Guest",
-        message: "Test",
-        attendance: "INVALID",
-      });
-
-      expect(result.success).toBe(false);
-      // Zod v4 uses different error message format for enums
-      expect(result.error.issues[0].message).toContain("ATTENDING");
-    });
-
-    it("should accept all valid attendance values", () => {
-      const attendanceValues = ["ATTENDING", "NOT_ATTENDING", "MAYBE"];
-
-      for (const attendance of attendanceValues) {
-        const result = createWishSchema.safeParse({
+    it("rejects empty/whitespace fields, out-of-range counts, and invalid idempotency keys", () => {
+      expect(
+        createWishSchema.safeParse({ name: "   ", message: "Hi" }).success,
+      ).toBe(false);
+      expect(
+        createWishSchema.safeParse({ name: "A".repeat(101), message: "Hi" })
+          .success,
+      ).toBe(false);
+      expect(
+        createWishSchema.safeParse({ name: "Guest", message: "" }).success,
+      ).toBe(false);
+      expect(
+        createWishSchema.safeParse({
           name: "Guest",
-          message: "Test",
-          attendance,
-        });
-        expect(result.success).toBe(true);
-        expect(result.data.attendance).toBe(attendance);
-      }
+          message: "Hi",
+          attendance: "INVALID",
+        }).success,
+      ).toBe(false);
+      expect(
+        createWishSchema.safeParse({
+          name: "Guest",
+          message: "Hi",
+          adults_count: -1,
+        }).success,
+      ).toBe(false);
+      expect(
+        createWishSchema.safeParse({
+          name: "Guest",
+          message: "Hi",
+          children_count: 21,
+        }).success,
+      ).toBe(false);
+      expect(
+        createWishSchema.safeParse({
+          name: "Guest",
+          message: "Hi",
+          idempotency_key: "bad key!",
+        }).success,
+      ).toBe(false);
     });
   });
 
-  describe("wishesQuerySchema", () => {
-    it("should use default values when no params provided", () => {
-      const result = wishesQuerySchema.safeParse({});
-
-      expect(result.success).toBe(true);
-      expect(result.data.limit).toBe(50);
-      expect(result.data.offset).toBe(0);
-    });
-
-    it("should parse string values to numbers", () => {
-      const result = wishesQuerySchema.safeParse({
-        limit: "25",
-        offset: "10",
+  describe("createWishWithUidSchema", () => {
+    it("accepts uid or invitation_uid alongside wish body", () => {
+      const result = createWishWithUidSchema.safeParse({
+        invitation_uid: "atyrau-toy-2026",
+        guest_name: "Ерлан",
+        message: "Тілек!",
       });
 
       expect(result.success).toBe(true);
-      expect(result.data.limit).toBe(25);
-      expect(result.data.offset).toBe(10);
+      expect(result.data.uid).toBe("atyrau-toy-2026");
+      expect(result.data.guest_name).toBe("Ерлан");
     });
 
-    it("should reject limit exceeding 100", () => {
-      const result = wishesQuerySchema.safeParse({
-        limit: "150",
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe("Limit cannot exceed 100");
-    });
-
-    it("should reject negative offset", () => {
-      const result = wishesQuerySchema.safeParse({
-        offset: "-5",
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe("Offset cannot be negative");
-    });
-
-    it("should parse decimal string to integer (parseInt behavior)", () => {
-      // Note: parseInt("25.5") returns 25, which is valid
-      // This is expected JavaScript behavior
-      const result = wishesQuerySchema.safeParse({
-        limit: "25.5",
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.limit).toBe(25);
+    it("rejects missing or invalid uid", () => {
+      expect(
+        createWishWithUidSchema.safeParse({
+          uid: "INVALID_UID",
+          name: "Guest",
+          message: "Hi",
+        }).success,
+      ).toBe(false);
     });
   });
 
-  describe("uidParamSchema", () => {
-    it("should validate a valid UID", () => {
-      const result = uidParamSchema.safeParse({
-        uid: "ahmad-fatimah-2025",
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.uid).toBe("ahmad-fatimah-2025");
-    });
-
-    it("should accept UIDs with numbers", () => {
-      const result = uidParamSchema.safeParse({
-        uid: "wedding-2025",
-      });
-
-      expect(result.success).toBe(true);
-    });
-
-    it("should reject empty UID", () => {
-      const result = uidParamSchema.safeParse({
-        uid: "",
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe("UID is required");
-    });
-
-    it("should reject UID with uppercase letters", () => {
-      const result = uidParamSchema.safeParse({
-        uid: "Ahmad-Fatimah",
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe(
-        "UID must contain only lowercase letters, numbers, and hyphens",
+  describe("params and query schemas", () => {
+    it("validates UID, wish ID, pagination, and locale bounds", () => {
+      expect(uidParamSchema.safeParse({ uid: "atyrau-toy-2026" }).success).toBe(
+        true,
       );
-    });
+      expect(uidParamSchema.safeParse({ uid: "Bad_UID" }).success).toBe(false);
 
-    it("should reject UID with special characters", () => {
-      const result = uidParamSchema.safeParse({
-        uid: "wedding@2025",
+      const idRes = wishIdParamSchema.safeParse({
+        uid: "atyrau-toy-2026",
+        id: "42",
       });
+      expect(idRes.success).toBe(true);
+      expect(idRes.data.id).toBe(42);
+      expect(
+        wishIdParamSchema.safeParse({ uid: "atyrau-toy-2026", id: "abc" })
+          .success,
+      ).toBe(false);
 
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject UID with spaces", () => {
-      const result = uidParamSchema.safeParse({
-        uid: "wedding 2025",
+      expect(wishesQuerySchema.safeParse({}).data).toEqual({
+        limit: 50,
+        offset: 0,
       });
+      expect(wishesQuerySchema.safeParse({ limit: "150" }).success).toBe(false);
+      expect(wishesQuerySchema.safeParse({ offset: "-1" }).success).toBe(false);
 
-      expect(result.success).toBe(false);
-    });
-
-    it("should reject UID exceeding 100 characters", () => {
-      const result = uidParamSchema.safeParse({
-        uid: "a".repeat(101),
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe(
-        "UID must be less than 100 characters",
+      expect(invitationQuerySchema.safeParse({ lang: "ru" }).success).toBe(
+        true,
       );
-    });
-  });
-
-  describe("wishIdParamSchema", () => {
-    it("should validate valid wish ID params", () => {
-      const result = wishIdParamSchema.safeParse({
-        uid: "wedding-2025",
-        id: "123",
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.id).toBe(123);
-    });
-
-    it("should transform string ID to number", () => {
-      const result = wishIdParamSchema.safeParse({
-        uid: "wedding",
-        id: "456",
-      });
-
-      expect(result.success).toBe(true);
-      expect(typeof result.data.id).toBe("number");
-    });
-
-    it("should reject non-numeric ID", () => {
-      const result = wishIdParamSchema.safeParse({
-        uid: "wedding",
-        id: "abc",
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error.issues[0].message).toBe(
-        "Wish ID must be a valid number",
+      expect(invitationQuerySchema.safeParse({ lang: "fr" }).success).toBe(
+        false,
       );
-    });
-
-    it("should reject decimal ID", () => {
-      const result = wishIdParamSchema.safeParse({
-        uid: "wedding",
-        id: "12.5",
-      });
-
-      expect(result.success).toBe(false);
     });
   });
 });

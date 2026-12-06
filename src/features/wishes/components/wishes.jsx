@@ -12,7 +12,6 @@ import {
   XCircle,
   HelpCircle,
   Loader2,
-  AlertCircle,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -20,6 +19,13 @@ import { formatEventDate } from "@/lib/format-event-date";
 import { useInvitation } from "@/features/invitation";
 import { fetchWishes, createWish, checkWishSubmitted } from "@/services/api";
 import { getGuestName } from "@/lib/invitation-storage";
+
+function generateIdempotencyKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `wish_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export default function Wishes() {
   const { uid } = useInvitation();
@@ -30,6 +36,7 @@ export default function Wishes() {
   const [attendance, setAttendance] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const idempotencyKeyRef = useRef(generateIdempotencyKey());
   const [isNameFromInvitation, setIsNameFromInvitation] = useState(false);
   const [hasSubmittedWish, setHasSubmittedWish] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -79,7 +86,7 @@ export default function Wishes() {
     { value: "MAYBE", label: "Қалай болса да, кейін растаймын" },
   ];
 
-  const { data: wishes = [], isLoading, error } = useQuery({
+  const { data: wishes = [], isLoading } = useQuery({
     queryKey: ["wishes", uid],
     queryFn: async () => {
       const response = await fetchWishes(uid);
@@ -92,21 +99,35 @@ export default function Wishes() {
 
   const createWishMutation = useMutation({
     mutationFn: (wishData) => createWish(uid, wishData),
-    onSuccess: (response) => {
-      if (response.success) {
-        queryClient.setQueryData(["wishes", uid], (old = []) => [response.data, ...old]);
-        setNewWish("");
-        setAttendance("");
-        setHasSubmittedWish(true);
-        setErrorMessage("");
-        setShowConfetti(true);
-        setTimeout(() => setShowConfetti(false), 3000);
+    onSuccess: (createdWish) => {
+      const wish = createdWish?.data ?? createdWish;
+      if (!wish) return;
+
+      if (wish.is_public !== false) {
+        queryClient.setQueryData(["wishes", uid], (old = []) => {
+          const list = Array.isArray(old) ? old : [];
+          if (wish.id !== undefined && list.some((item) => item.id === wish.id)) {
+            return list;
+          }
+          return [wish, ...list];
+        });
       }
+
+      setNewWish("");
+      setAttendance("");
+      idempotencyKeyRef.current = generateIdempotencyKey();
+      setHasSubmittedWish(true);
+      setErrorMessage("");
+      setShowConfetti(true);
+      setTimeout(() => setShowConfetti(false), 3000);
     },
     onError: (err) => {
       if (err.code === "DUPLICATE_WISH" || err.message.includes("already submitted")) {
         setHasSubmittedWish(true);
         setErrorMessage("");
+      } else if (err.code === "RATE_LIMITED" || err.status === 429) {
+        setErrorMessage("Тым көп сұраныс жіберілді. Бірнеше минуттан кейін қайта көріңіз.");
+        setTimeout(() => setErrorMessage(""), 5000);
       } else {
         setErrorMessage("Хабарлама жіберу сәтсіз. Қайта көрініңіз.");
         setTimeout(() => setErrorMessage(""), 5000);
@@ -116,6 +137,7 @@ export default function Wishes() {
 
   const handleSubmitWish = async (e) => {
     e.preventDefault();
+    if (createWishMutation.isPending) return;
     if (!newWish.trim() || !guestName.trim()) return;
     if (!uid) {
       setErrorMessage("Шақыру табылмады. Өтінем URL-ыңызды тексеріңіз.");
@@ -127,6 +149,7 @@ export default function Wishes() {
       name: guestName.trim(),
       message: newWish.trim(),
       attendance: attendance || "MAYBE",
+      idempotency_key: idempotencyKeyRef.current,
     });
   };
 
@@ -224,24 +247,24 @@ export default function Wishes() {
                       <div className="relative z-10 h-full p-4 flex flex-col text-white pointer-events-none">
                         <div className="flex items-center space-x-3 mb-3">
                           <div className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center text-sm font-bold shadow-sm">
-                            {wish.name[0].toUpperCase()}
+                            {(wish.guest_name || wish.name || "?")[0].toUpperCase()}
                           </div>
                           <div className="flex-1 min-w-0 text-left">
                             <div className="flex items-center space-x-2">
                               <h4 className="font-bold text-xs truncate max-w-[140px] uppercase tracking-wider">
-                                {wish.name}
+                                {wish.guest_name || wish.name}
                               </h4>
-                              {getAttendanceIcon(wish.attendance)}
+                              {getAttendanceIcon(wish.attendance_status || wish.attendance)}
                             </div>
                             <div className="flex items-center space-x-1 opacity-50 text-[10px] mt-0.5">
                               <Clock className="w-3 h-3" />
-                              <time>{formatEventDate(wish.created_at, "short", true)}</time>
+                              <time>{formatEventDate(wish.created_at, "short")}</time>
                             </div>
                           </div>
                         </div>
                         <div className="flex-1 overflow-hidden text-left">
                           <p className="opacity-80 text-sm italic leading-relaxed line-clamp-3">
-                            "{wish.message}"
+                            &ldquo;{wish.message}&rdquo;
                           </p>
                         </div>
                       </div>
@@ -269,7 +292,11 @@ export default function Wishes() {
                     <input
                       type="text"
                       value={guestName}
-                      onChange={(e) => { setGuestName(e.target.value); setIsNameFromInvitation(false); }}
+                      onChange={(e) => {
+                        setGuestName(e.target.value);
+                        setIsNameFromInvitation(false);
+                        idempotencyKeyRef.current = generateIdempotencyKey();
+                      }}
                       disabled={isNameFromInvitation}
                       className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/10 text-white outline-none focus:bg-white/20 transition-all disabled:opacity-50"
                       required
@@ -314,7 +341,10 @@ export default function Wishes() {
                     </label>
                     <textarea
                       value={newWish}
-                      onChange={(e) => setNewWish(e.target.value)}
+                      onChange={(e) => {
+                        setNewWish(e.target.value);
+                        idempotencyKeyRef.current = generateIdempotencyKey();
+                      }}
                       className="w-full h-32 px-4 py-3 rounded-xl bg-white/10 border border-white/10 text-white outline-none focus:bg-white/20 transition-all resize-none text-sm"
                       required
                     />
@@ -379,10 +409,10 @@ export default function Wishes() {
             >
               <div className="p-8 text-center space-y-6">
                 <div className="w-20 h-20 rounded-full bg-black text-white flex items-center justify-center text-3xl font-serif mx-auto">
-                  {selectedWish.name[0].toUpperCase()}
+                  {(selectedWish.guest_name || selectedWish.name || "?")[0].toUpperCase()}
                 </div>
-                <h3 className="text-3xl font-serif uppercase tracking-tight">{selectedWish.name}</h3>
-                <p className="text-lg leading-relaxed font-light italic text-gray-700">"{selectedWish.message}"</p>
+                <h3 className="text-3xl font-serif uppercase tracking-tight">{selectedWish.guest_name || selectedWish.name}</h3>
+                <p className="text-lg leading-relaxed font-light italic text-gray-700">&ldquo;{selectedWish.message}&rdquo;</p>
                 <button 
                   onClick={() => setSelectedWish(null)}
                   className="px-10 py-3 bg-black text-white rounded-full text-[10px] uppercase tracking-widest font-bold"
