@@ -1,125 +1,95 @@
 import { Calendar, Clock, Heart, ChevronDown } from "lucide-react";
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useConfig } from "@/features/invitation/hooks/use-config";
 import { formatEventDate } from "@/lib/format-event-date";
-import { getGuestName } from "@/lib/invitation-storage";
+import { useCountdown } from "@/templates/shared/countdown";
 
-export default function Hero() {
-  const config = useConfig();
-  const [guestName, setGuestName] = useState("");
+function CountdownTimer({ targetDate }) {
+  const { entries } = useCountdown(targetDate);
 
-  useEffect(() => {
-    const storedGuestName = getGuestName();
-    if (storedGuestName) {
-      setGuestName(storedGuestName);
-    }
-  }, []);
-
-  const CountdownTimer = ({ targetDate }) => {
-    const calculateTimeLeft = () => {
-      const difference = +new Date(targetDate) - +new Date();
-      let timeLeft = {};
-
-      if (difference > 0) {
-        timeLeft = {
-          күн: Math.floor(difference / (1000 * 60 * 60 * 24)),
-          сағат: Math.floor((difference / (1000 * 60 * 60)) % 24),
-          минут: Math.floor((difference / 1000 / 60) % 60),
-          секунд: Math.floor((difference / 1000) % 60),
-        };
-      }
-      return timeLeft;
-    };
-
-    const [timeLeft, setTimeLeft] = useState(calculateTimeLeft());
-
-    useEffect(() => {
-      const timer = setInterval(() => {
-        setTimeLeft(calculateTimeLeft());
-      }, 1000);
-      return () => clearInterval(timer);
-    }, [targetDate]);
-
-    return (
-      <div className="w-full max-w-md sm:max-w-2xl mx-auto mt-12">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
-          {Object.keys(timeLeft).map((interval) => (
-            <motion.div
-              key={interval}
-              initial={{ scale: 0.5, opacity: 0 }}
-              whileInView={{ scale: 1, opacity: 1 }}
-              viewport={{ once: true }}
-              className="flex flex-col items-center justify-center p-4 sm:p-6 bg-background/80 backdrop-blur-md rounded-xl border border-border shadow-md w-full"
-            >
-              <span className="text-3xl sm:text-4xl font-bold text-primary drop-shadow-sm mb-1">
-                {timeLeft[interval]}
-              </span>
-              <span className="text-xs sm:text-sm text-muted-foreground uppercase tracking-wider font-medium">
-                {interval}
-              </span>
-            </motion.div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  const FloatingHearts = () => {
-    const [hearts] = useState(() =>
-      [...Array(8)].map((_, i) => ({
-        size: Math.floor(Math.random() * 2) + 8,
-        color:
-          i % 3 === 0
-            ? "text-primary"
-            : i % 3 === 1
-              ? "text-muted-foreground"
-              : "text-muted/50",
-        initialX:
-          typeof window !== "undefined" ? Math.random() * window.innerWidth : 0,
-        animateX:
-          typeof window !== "undefined" ? Math.random() * window.innerWidth : 0,
-      })),
-    );
-
-    return (
-      <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
-        {hearts.map((heart, i) => (
+  return (
+    <div className="w-full max-w-md sm:max-w-2xl mx-auto mt-12">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
+        {entries.map((item) => (
           <motion.div
-            key={i}
-            initial={{
-              opacity: 0,
-              scale: 0,
-              x: hearts.initialX,
-              y: "100vh",
-            }}
-            animate={{
-              opacity: [0, 0.4, 0.4, 0],
-              scale: [0, 1, 1, 0.5],
-              x: heart.animateX,
-              y: "-20vh",
-            }}
-            transition={{
-              duration: 6,
-              repeat: Infinity,
-              delay: i * 0.8,
-              ease: "easeOut",
-            }}
-            className="absolute"
+            key={item.key}
+            initial={{ scale: 0.5, opacity: 0 }}
+            whileInView={{ scale: 1, opacity: 1 }}
+            viewport={{ once: true }}
+            className="flex flex-col items-center justify-center p-4 sm:p-6 bg-background/80 backdrop-blur-md rounded-xl border border-border shadow-md w-full"
           >
-            <Heart
-              className={heart.color}
-              style={{
-                width: `${heart.size * 4}px`,
-                height: `${heart.size * 4}px`,
-              }}
-              fill="currentColor"
-            />
+            <span className="text-3xl sm:text-4xl font-bold text-primary drop-shadow-sm mb-1">
+              {item.value}
+            </span>
+            <span className="text-xs sm:text-sm text-muted-foreground uppercase tracking-wider font-medium">
+              {item.label}
+            </span>
           </motion.div>
         ))}
       </div>
-    );
-  };
+    </div>
+  );
+}
+
+function FloatingHearts() {
+  const [hearts] = useState(() =>
+    [...Array(8)].map((_, i) => ({
+      size: Math.floor(Math.random() * 2) + 8,
+      color:
+        i % 3 === 0
+          ? "text-primary"
+          : i % 3 === 1
+            ? "text-muted-foreground"
+            : "text-muted/50",
+      initialX:
+        typeof window !== "undefined" ? Math.random() * window.innerWidth : 0,
+      animateX:
+        typeof window !== "undefined" ? Math.random() * window.innerWidth : 0,
+    })),
+  );
+
+  return (
+    <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
+      {hearts.map((heart, i) => (
+        <motion.div
+          key={i}
+          initial={{
+            opacity: 0,
+            scale: 0,
+            x: heart.initialX,
+            y: "100vh",
+          }}
+          animate={{
+            opacity: [0, 0.4, 0.4, 0],
+            scale: [0, 1, 1, 0.5],
+            x: heart.animateX,
+            y: "-20vh",
+          }}
+          transition={{
+            duration: 6,
+            repeat: Infinity,
+            delay: i * 0.8,
+            ease: "easeOut",
+          }}
+          className="absolute"
+        >
+          <Heart
+            className={heart.color}
+            style={{
+              width: `${heart.size * 4}px`,
+              height: `${heart.size * 4}px`,
+            }}
+            fill="currentColor"
+          />
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+export default function Hero() {
+  const config = useConfig();
 
   return (
     <section
@@ -127,27 +97,22 @@ export default function Hero() {
       className="w-full relative z-10 overflow-hidden bg-background/10 backdrop-blur-[3px]"
     >
       <FloatingHearts />
-      
-      {/* ==================== ПЕРВЫЙ ЭКРАН (100vh) ==================== */}
+
       <div className="min-h-[100dvh] flex flex-col items-center justify-between px-4 pt-16 pb-28 text-center relative z-10 w-full max-w-4xl mx-auto">
-        
         <div className="flex-1 flex flex-col justify-start items-center w-full mt-4">
-          
-          {/* top_divider.PNG (сверху всех текстов). Путь исправлен, размер увеличен (mb-8 w-full max-w-[150px] sm:max-w-[200px]) */}
           <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1, duration: 0.6 }}
             className="mb-8 w-full max-w-[400px] sm:max-w-[300px]"
           >
-            <img 
-              src="/images/top_divider.PNG" 
-              alt="Top Decoration" 
+            <img
+              src="/images/top_divider.PNG"
+              alt="Top Decoration"
               className="w-full h-auto object-contain mx-auto opacity-90"
             />
           </motion.div>
 
-          {/* --- БЛОК 1: ОСНОВНОЙ ТЕКСТ ПРИГЛАШЕНИЯ --- */}
           <div className="space-y-6">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -177,7 +142,7 @@ export default function Hero() {
               transition={{ delay: 0.5 }}
               className="text-5xl sm:text-7xl lg:text-8xl font-serif text-foreground tracking-tight drop-shadow-lg"
             >
-              {config.groomName} & {config.brideName}
+              {config.groomName} мен {config.brideName}
             </motion.h2>
 
             <motion.p
@@ -190,7 +155,6 @@ export default function Hero() {
             </motion.p>
           </div>
 
-          {/* --- БЛОК 2: ТОЙ ИЕЛЕРІ (В СТИЛЕ КАРТОЧКИ) --- */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -225,7 +189,6 @@ export default function Hero() {
           </motion.div>
         </div>
 
-        {/* --- ИНДИКАТОР ПРОКРУТКИ --- */}
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -246,25 +209,22 @@ export default function Hero() {
             <ChevronDown className="w-6 h-6 text-primary drop-shadow-md mx-auto" />
           </motion.div>
 
-          {/* base_divider.PNG (после стрелочки). Путь исправлен, размер увеличен (mt-4 w-full max-w-[120px] sm:max-w-[160px]) */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 1, duration: 0.6 }}
             className="mt-4 w-full max-w-[400px] sm:max-w-[300px]"
           >
-            <img 
-              src="/images/base_divider.PNG" 
-              alt="Bottom Decoration" 
+            <img
+              src="/images/base_divider.PNG"
+              alt="Bottom Decoration"
               className="w-full h-auto object-contain mx-auto opacity-90"
             />
           </motion.div>
         </motion.div>
       </div>
 
-      {/* ==================== ВТОРОЙ ЭКРАН (100vh) ==================== */}
       <div className="flex flex-col items-center justify-start px-4 pt-12 pb-20 text-center relative z-10 w-full max-w-4xl mx-auto">
-        {/* --- БЛОК 3: ИНФОРМАЦИОННАЯ КАРТОЧКА --- */}
         <motion.div
           initial={{ y: 30, opacity: 0 }}
           whileInView={{ y: 0, opacity: 1 }}
@@ -303,13 +263,10 @@ export default function Hero() {
           </div>
         </motion.div>
 
-        {/* --- ОБНОВЛЕННЫЙ ТАЙМЕР --- */}
-        {/* Добавили mt-8 вместо mt-12 внутри самого компонента, чтобы контролировать привязку */}
         <div className="w-full mt-8">
           <CountdownTimer targetDate={config.date} />
         </div>
 
-        {/* Декоративное сердце снизу уходит в flex-grow, чтобы быть внизу, но не слишком далеко */}
         <div className="mt-auto pt-12 pb-4">
           <motion.div
             animate={{
@@ -327,10 +284,7 @@ export default function Hero() {
             />
           </motion.div>
         </div>
-
       </div>
-
-      
     </section>
   );
 }

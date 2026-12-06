@@ -116,15 +116,23 @@ export function InvitationProvider({ children }) {
     // Clean URL ONLY if there are query parameters that need hiding
     if (urlParams.has("guest") || urlParams.has("uid")) {
       if (hasInvitationData()) {
-        
         // If they used the legacy `?uid=XYZ` on the root domain, promote it to a clean path `/XYZ`
         let targetPath = location.pathname;
         if (targetPath === "/" && uidParam) {
           targetPath = `/${uidParam}`;
         }
 
-        // Replace state: This updates the URL to the target path and naturally strips the `?` query params
-        window.history.replaceState({}, "", targetPath);
+        // Preserve non-sensitive preview parameters such as `?template=<id>`
+        const preservedParams = new URLSearchParams(urlParams);
+        preservedParams.delete("guest");
+        preservedParams.delete("uid");
+        const remainingQuery = preservedParams.toString();
+        const nextUrl = remainingQuery
+          ? `${targetPath}?${remainingQuery}`
+          : targetPath;
+
+        // Replace state: update URL while stripping hidden parameters
+        window.history.replaceState({}, "", nextUrl);
       }
     }
   }, [location.pathname, location.search, navigate]);

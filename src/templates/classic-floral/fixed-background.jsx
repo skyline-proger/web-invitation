@@ -19,7 +19,6 @@ export default function FixedBackground({ triggerRef }) {
     setLoadedLayers((prev) => (prev[theme] ? prev : { ...prev, [theme]: true }));
   };
 
-  // Sync already-cached images and ensure both mounted bitmaps are decoded ahead of scroll swaps
   useEffect(() => {
     const entries = [
       [BACKGROUND_THEMES.HERO, heroImgRef.current],
@@ -51,7 +50,6 @@ export default function FixedBackground({ triggerRef }) {
     });
   }, []);
 
-  // Track the curtain boundary between Events and Location (including iOS visualViewport resizes)
   useEffect(() => {
     let rafId = null;
 
@@ -104,7 +102,6 @@ export default function FixedBackground({ triggerRef }) {
       style={{ backgroundColor: BACKGROUND_FALLBACK_COLORS[activeTheme] }}
       aria-hidden="true"
     >
-      {/* Wishes layer stays mounted underneath with solid dark fallback so white text is always readable */}
       <div
         className="fixed-backdrop__layer"
         style={{
@@ -124,7 +121,6 @@ export default function FixedBackground({ triggerRef }) {
           }}
         />
       </div>
-      {/* Hero layer sits above and toggles opacity invisibly behind the opaque Events curtain */}
       <div
         className="fixed-backdrop__layer fixed-backdrop__layer--top"
         style={{

@@ -1,13 +1,11 @@
 import { useRef } from "react";
-import FixedBackground from "@/features/invitation/components/fixed-background";
-import Hero from "@/features/invitation/components/hero";
-import { Events } from "@/features/events";
-import { Location } from "@/features/location";
-import { Wishes } from "@/features/wishes";
+import FixedBackground from "./fixed-background";
+import Hero from "./hero";
+import Events from "./events";
+import Location from "./location";
+import Wishes from "./wishes";
 
-// Main Invitation Content
 export default function MainContent() {
-  // Sentinel placed between the two opaque full-bleed curtain sections (Events & Location)
   const curtainBoundaryRef = useRef(null);
 
   return (

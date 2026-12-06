@@ -22,6 +22,18 @@ export default {
 				serif: [
 					'Playfair Display',
 					'serif'
+				],
+				royal: [
+					'Cormorant Garamond',
+					'Playfair Display',
+					'Georgia',
+					'serif'
+				],
+				editorial: [
+					'Manrope',
+					'system-ui',
+					'-apple-system',
+					'sans-serif'
 				]
 			},
 			colors: {

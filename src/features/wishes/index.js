@@ -1,2 +1,2 @@
 // Wishes Feature - Guest wishes/RSVP functionality
-export { default as Wishes } from "./components/wishes";
+export { default as Wishes } from "@/templates/classic-floral/wishes";

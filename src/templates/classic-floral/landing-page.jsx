@@ -13,31 +13,25 @@ const LandingPage = ({ onOpenInvitation }) => {
 
   return (
     <motion.section
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="min-h-[100dvh] relative overflow-hidden flex items-center justify-center"
-          style={{
-            backgroundColor: BACKGROUND_FALLBACK_COLORS[BACKGROUND_THEMES.HERO],
-            backgroundImage: `url('${LANDING_BACKGROUND_IMAGE}')`,
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-            /* No fixed attachment needed since it doesn't scroll! */
-          }}
-        >
-
-      {/* ЕДИНАЯ ПАНОРАМНАЯ ЛЕНТА */}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="min-h-[100dvh] relative overflow-hidden flex items-center justify-center"
+      style={{
+        backgroundColor: BACKGROUND_FALLBACK_COLORS[BACKGROUND_THEMES.HERO],
+        backgroundImage: `url('${LANDING_BACKGROUND_IMAGE}')`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }}
+    >
       <motion.div
         initial={{ opacity: 0, scaleX: 0.8 }}
         animate={{ opacity: 1, scaleX: 1 }}
         transition={{ duration: 1.2, ease: "circOut" }}
         className="w-full relative z-10"
       >
-        {/* Стеклянный фон от края до края */}
         <div className="backdrop-blur-2xl bg-white/5 py-12 md:py-20 border-y border-white/10 shadow-[0_8px_32px_0_rgba(31,38,135,0.1)] rounded-2xl mx-4">
           <div className="max-w-4xl mx-auto px-4 flex flex-col items-center">
-            
-            {/* 1. Дата и Время */}
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -59,7 +53,6 @@ const LandingPage = ({ onOpenInvitation }) => {
               </div>
             </motion.div>
 
-            {/* 2. Имена Пары */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -67,7 +60,7 @@ const LandingPage = ({ onOpenInvitation }) => {
               className="text-center mb-12 w-full flex flex-col items-center"
             >
               <h1 className="flex flex-col items-center font-serif text-black leading-[0.9] tracking-tighter">
-                <motion.span 
+                <motion.span
                   initial={{ y: -20, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   transition={{ delay: 0.8, duration: 0.8 }}
@@ -75,17 +68,17 @@ const LandingPage = ({ onOpenInvitation }) => {
                 >
                   {config.groomName}
                 </motion.span>
-                
-                <motion.span 
+
+                <motion.span
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   transition={{ delay: 1.2, type: "spring" }}
                   className="text-black/40 font-light italic text-3xl sm:text-5xl md:text-6xl my-2 sm:my-4"
                 >
-                  &
+                  мен
                 </motion.span>
-                
-                <motion.span 
+
+                <motion.span
                   initial={{ y: 20, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   transition={{ delay: 1, duration: 0.8 }}
@@ -95,15 +88,14 @@ const LandingPage = ({ onOpenInvitation }) => {
                 </motion.span>
               </h1>
 
-              <motion.div 
+              <motion.div
                 initial={{ width: 0 }}
                 whileInView={{ width: "80px" }}
                 transition={{ delay: 1.5, duration: 1 }}
-                className="h-[1px] bg-black/20 mt-10" 
+                className="h-[1px] bg-black/20 mt-10"
               />
             </motion.div>
 
-            {/* 3. Кнопка "Открыть" */}
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -119,7 +111,6 @@ const LandingPage = ({ onOpenInvitation }) => {
                 Шақыруды Ашу
               </motion.button>
             </motion.div>
-            
           </div>
         </div>
       </motion.div>

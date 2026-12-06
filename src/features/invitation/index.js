@@ -8,8 +8,8 @@ export {
   resolveBackgroundTheme,
 } from "./lib/background-theme";
 
-// Components
-export { default as FixedBackground } from "./components/fixed-background";
-export { default as Hero } from "./components/hero";
-export { default as LandingPage } from "./components/landing-page";
-export { default as MainContent } from "./components/main-content";
+// Default Classic Floral components (re-exported for backward compatibility)
+export { default as FixedBackground } from "@/templates/classic-floral/fixed-background";
+export { default as Hero } from "@/templates/classic-floral/hero";
+export { default as LandingPage } from "@/templates/classic-floral/landing-page";
+export { default as MainContent } from "@/templates/classic-floral/main-content";

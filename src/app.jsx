@@ -1,56 +1,44 @@
-import { useState, lazy, Suspense, useEffect } from "react";
-import { Routes, Route } from "react-router-dom";
-import { AnimatePresence } from "framer-motion";
+import { useState, lazy, Suspense } from "react";
+import { Routes, Route, useLocation } from "react-router-dom";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Heart, Loader2 } from "lucide-react";
-import {
-  InvitationProvider,
-  useInvitation,
-  preloadBackgroundImages,
-} from "@/features/invitation";
+import { InvitationProvider, useInvitation } from "@/features/invitation";
 import { useAudio } from "@/hooks/use-audio";
+import { resolveTemplateId, getTemplateEntry } from "@/templates";
 
-// Lazy load route and layout components
-const Layout = lazy(() => import("@/components/layout/layout"));
-const MainContent = lazy(
-  () => import("@/features/invitation/components/main-content"),
-);
-const LandingPage = lazy(
-  () => import("@/features/invitation/components/landing-page"),
-);
 const HostStatsPage = lazy(
   () => import("@/features/stats/components/host-stats-page"),
 );
 
 function PublicInvitationApp() {
   const [isInvitationOpen, setIsInvitationOpen] = useState(false);
-  // 1. Destructure uid from the hook alongside config
+  const location = useLocation();
   const { uid, config, isLoading, error } = useInvitation();
 
-  // 2. Safely initialize audio using dynamic config (hooks must always execute at the top)
   const audioControls = useAudio({
     src: config?.audio?.src || "/audio/fulfilling-humming.mp3",
     loop: config?.audio?.loop !== false,
   });
 
-  // Start preloading & decoding all background images immediately on page open
-  useEffect(() => {
-    if (!uid) return;
-    preloadBackgroundImages();
-  }, [uid]);
+  const activeTemplateId = resolveTemplateId({
+    invitationTemplateId: config?.template_id,
+    search: location.search,
+  });
+  const templateEntry = getTemplateEntry(activeTemplateId);
+  const ActiveTemplate = templateEntry.Component;
 
   const handleOpenInvitation = async () => {
     await audioControls.play();
     setIsInvitationOpen(true);
   };
 
-  // --- EARLY RETURNS ---
-
   // 1. COMING SOON PAGE (No UID detected in URL or Storage)
   if (!uid) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-background text-center p-6">
-        <h1 className="text-4xl font-serif mb-4 text-foreground">MyShaqury.kz</h1>
+        <h1 className="text-4xl font-serif mb-4 text-foreground">
+          MyShaqury.kz
+        </h1>
         <p className="text-muted-foreground tracking-widest uppercase text-sm">
           Платформа жақында ашылады...
         </p>
@@ -93,7 +81,6 @@ function PublicInvitationApp() {
     );
   }
 
-  // --- MAIN RENDER (Config is guaranteed to exist here) ---
   return (
     <>
       <Helmet>
@@ -121,7 +108,7 @@ function PublicInvitationApp() {
         <meta property="twitter:description" content={config.description} />
         <meta property="twitter:image" content={config.ogImage} />
         <link rel="icon" type="image/x-icon" href={config.favicon} />
-        <meta name="theme-color" content="#ffffff" />
+        <meta name="theme-color" content={templateEntry.themeColor} />
       </Helmet>
 
       <Suspense
@@ -137,15 +124,12 @@ function PublicInvitationApp() {
           </div>
         }
       >
-        <AnimatePresence mode="wait">
-          {!isInvitationOpen ? (
-            <LandingPage key="landing" onOpenInvitation={handleOpenInvitation} />
-          ) : (
-            <Layout key="main" audioControls={audioControls}>
-              <MainContent />
-            </Layout>
-          )}
-        </AnimatePresence>
+        <ActiveTemplate
+          key={activeTemplateId}
+          isInvitationOpen={isInvitationOpen}
+          onOpenInvitation={handleOpenInvitation}
+          audioControls={audioControls}
+        />
       </Suspense>
     </>
   );

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Music, PauseCircle, PlayCircle } from "lucide-react";
 import { useConfig } from "@/features/invitation/hooks/use-config";
-import BottomBar from "@/components/layout/bottom-bar";
+import BottomBar from "./bottom-bar";
 
 const Layout = ({ children, audioControls }) => {
   const config = useConfig();
@@ -24,12 +24,8 @@ const Layout = ({ children, audioControls }) => {
   }, [isPlaying, config.audio?.toastDuration]);
 
   return (
-    /* REMOVED: bg-secondary. Added bg-transparent */
     <div className="relative min-h-screen w-full bg-transparent flex items-center justify-center">
       <motion.div
-        /* REMOVED: bg-background. Added bg-transparent */
-        /* KEPT: max-w-[430px] and shadows to keep that "mobile card" feel if you want it, 
-           but you might want to remove 'shadow-lg' and 'border' if you want a true full-screen look. */
         className="mx-auto w-full max-w-[430px] min-h-screen bg-transparent relative overflow-visible"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -42,6 +38,7 @@ const Layout = ({ children, audioControls }) => {
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             onClick={toggle}
+            aria-label={isPlaying ? "Музыканы тоқтату" : "Музыканы ойнату"}
             className="fixed top-4 right-4 z-50 bg-background/80 backdrop-blur-sm p-3 rounded-full shadow-lg border border-border"
           >
             {isPlaying ? (
@@ -55,9 +52,8 @@ const Layout = ({ children, audioControls }) => {
           </motion.button>
         )}
 
-        {/* MAIN CONTENT: Ensure this is also transparent */}
         <main className="relative h-full w-full bg-transparent">{children}</main>
-        
+
         <BottomBar />
 
         <AnimatePresence>
