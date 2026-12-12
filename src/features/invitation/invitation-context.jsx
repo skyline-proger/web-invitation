@@ -46,9 +46,14 @@ export function InvitationProvider({ children }) {
     return import.meta.env.VITE_INVITATION_UID || null;
   }, [uidFromUrl]);
 
+  const isPreviewMode = useMemo(() => {
+    const previewParam = new URLSearchParams(location.search).get("preview");
+    return previewParam === "1" || previewParam === "true";
+  }, [location.search]);
+
   // Persist resolved UID & guest name to localStorage and clean hidden query parameters
   useEffect(() => {
-    if (invitationUid) {
+    if (invitationUid && !isPreviewMode) {
       storeWeddingUid(invitationUid);
     }
 
@@ -91,23 +96,25 @@ export function InvitationProvider({ children }) {
         window.history.replaceState({}, "", nextUrl);
       }
     }
-  }, [invitationUid, location.pathname, location.search]);
+  }, [invitationUid, isPreviewMode, location.pathname, location.search]);
 
   const {
     data: config,
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["invitation", invitationUid],
+    queryKey: ["invitation", invitationUid, isPreviewMode ? "preview" : "public"],
     queryFn: async () => {
-      const response = await fetchInvitation(invitationUid);
+      const response = await fetchInvitation(invitationUid, {
+        preview: isPreviewMode,
+      });
       if (response) {
         return response;
       }
       throw new Error("Failed to load invitation");
     },
     enabled: !!invitationUid,
-    staleTime: 10 * 60 * 1000,
+    staleTime: isPreviewMode ? 0 : 10 * 60 * 1000,
   });
 
   return (

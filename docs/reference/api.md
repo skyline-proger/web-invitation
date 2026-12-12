@@ -12,6 +12,7 @@ Retrieves an active invitation (`is_active = TRUE`) with localized copy and orde
 | :--- | :--- | :--- |
 | `uid` | path | Lowercase slug (`^[a-z0-9-]+$`, max 100 chars) |
 | `lang` | query (optional) | `kz` or `ru` (defaults to `content.default_locale` -> `kz`) |
+| `preview` | query (optional) | `1` or `true` — when paired with a valid `ms_admin_session` cookie, also returns draft (`is_active = FALSE`) invitations with `Cache-Control: no-store` |
 
 ### GET `/api/og/:uid`
 
@@ -75,6 +76,28 @@ Returns all guest responses/wishes — including private (`is_public = FALSE`) e
 | `limit` | `500` | Max `1000` |
 | `offset` | `0` | Non-negative offset |
 | `status` | _(none)_ | Optional filter: `ATTENDING`, `NOT_ATTENDING`, or `MAYBE` |
+
+## Operator Admin Endpoints (`/api/admin/*`)
+
+All `/api/admin/*` responses set `Cache-Control: no-store`, validate `Origin` on mutating requests (`403 FORBIDDEN_ORIGIN`), and protect `/api/admin/invitations*` with a stateless HMAC-SHA256 `HttpOnly; SameSite=Lax; Path=/api` session cookie (`ms_admin_session`, `Secure` on HTTPS/prod).
+
+### Auth (`POST /api/admin/auth/login`, `POST /api/admin/auth/logout`, `GET /api/admin/auth/session`)
+
+- `POST /api/admin/auth/login` — verifies `{ secret }` against `ADMIN_SECRET` in constant time (`503 ADMIN_NOT_CONFIGURED` if unset). Rate-limited via PostgreSQL `admin_login_attempts` to **5 failed attempts / 15 minutes** per salted IP hash (`429 RATE_LIMITED`).
+- `GET /api/admin/auth/session` — returns `{ authenticated, configured, expiresAt? }`.
+- `POST /api/admin/auth/logout` — clears `ms_admin_session`.
+
+### Invitation & Agenda CRUD (requires valid `ms_admin_session` cookie)
+
+| Endpoint | Behavior |
+| :--- | :--- |
+| `GET /api/admin/invitations` | List/search active & draft invitations (`q`, `event_type`, `template_id`, `is_active`, `limit`, `offset`) with RSVP totals and `stats_token` |
+| `POST /api/admin/invitations` | Transactionally create invitation + optional initial `agenda` items; rejects reserved slugs (`400`) and duplicates (`409 UID_ALREADY_EXISTS`) |
+| `GET /api/admin/invitations/:uid` | Fetch full invitation detail (active or draft) with raw bilingual `content`, ordered `agenda`, `stats_token`, and RSVP summary |
+| `PATCH /api/admin/invitations/:uid` | Partially update metadata, `is_active`, or `content` JSONB (deep-merges nested locales/maps/media) |
+| `PUT /api/admin/invitations/:uid/agenda` | Transactionally replace & reorder localized agenda items (`sort_order` normalized `1..N`) |
+| `POST /api/admin/invitations/:uid/rotate-stats-token` | Regenerate 32-char hex host `stats_token` |
+| `DELETE /api/admin/invitations/:uid` | Soft-deactivate (`is_active = FALSE`) by default; `?hard=true` permanently deletes non-demo records (`400 PROTECTED_DEMO` for `demo`/`demo-*`) |
 
 ## Error Envelope & Status Codes
 

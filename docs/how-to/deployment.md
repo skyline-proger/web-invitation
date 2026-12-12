@@ -15,6 +15,9 @@ Configure these in **Vercel Project Settings -> Environment Variables** (and in 
 | Variable | Required | Scope | Example / Notes |
 | :--- | :---: | :---: | :--- |
 | `DATABASE_URL` | Yes | Backend | `postgresql://<user>:<password>@<neon-pooler-host>/<db>?sslmode=require` |
+| `ADMIN_SECRET` | Prod | Backend | Long random secret unlocking `/admin` Operator Studio (fail-closed `503` if unset) |
+| `ADMIN_SESSION_SECRET` | No | Backend | Optional dedicated HMAC cookie signing secret (derived from `ADMIN_SECRET` by default) |
+| `ADMIN_SESSION_TTL_HOURS` | No | Backend | Operator session cookie lifetime in hours (`1–168`, default `24`) |
 | `VITE_WHATSAPP_PHONE` | Prod | Frontend | Digits only, e.g. `77011234567` (used by landing page order CTAs) |
 | `ALLOWED_ORIGINS` | No | Backend | Optional comma-separated extra CORS origins beyond `myshaqyru.kz` and `*.vercel.app` |
 | `PORT` | No | Local | Local Hono dev port (default `3000`, proxied by `vite.config.js`) |

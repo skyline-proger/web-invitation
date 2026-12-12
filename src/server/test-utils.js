@@ -12,19 +12,22 @@ export const MOCK_STATS_TOKEN = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
  * @param {Record<string, any>} queryResponses
  */
 export function createMockPool(queryResponses = {}) {
-  return {
-    query: vi.fn(async (sql, params) => {
-      for (const [pattern, response] of Object.entries(queryResponses)) {
-        if (sql.includes(pattern)) {
-          if (typeof response === "function") {
-            return response(sql, params);
-          }
-          return response;
+  const query = vi.fn(async (sql, params) => {
+    for (const [pattern, response] of Object.entries(queryResponses)) {
+      if (sql.includes(pattern)) {
+        if (typeof response === "function") {
+          return response(sql, params);
         }
+        return response;
       }
-      return { rows: [], rowCount: 0 };
-    }),
-  };
+    }
+    return { rows: [], rowCount: 0 };
+  });
+
+  const release = vi.fn();
+  const connect = vi.fn(async () => ({ query, release }));
+
+  return { query, connect, release };
 }
 
 /**

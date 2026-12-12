@@ -2,10 +2,14 @@
  * Unit tests for Invitation API routes (SaaS JSONB schema + backward compatibility).
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import invitationRoutes from "./routes.js";
 import ogRoutes from "./og.js";
+import {
+  ADMIN_SESSION_COOKIE,
+  createAdminSessionToken,
+} from "../admin/auth.js";
 import {
   createMockPool,
   createMockInvitation,
@@ -21,10 +25,20 @@ import { getDbClient } from "../../lib/db-client.js";
 describe("invitation routes", () => {
   let app;
 
+  const originalAdminSecret = process.env.ADMIN_SECRET;
+
   beforeEach(() => {
     vi.clearAllMocks();
     app = new Hono();
     app.route("/invitation", invitationRoutes);
+  });
+
+  afterEach(() => {
+    if (originalAdminSecret === undefined) {
+      delete process.env.ADMIN_SECRET;
+    } else {
+      process.env.ADMIN_SECRET = originalAdminSecret;
+    }
   });
 
   it("returns active invitation with SaaS metadata, legacy fields, and localized agenda", async () => {
@@ -118,6 +132,46 @@ describe("invitation routes", () => {
   it("rejects malformed UID format with 400", async () => {
     const res = await app.request("/invitation/INVALID_UID");
     expect(res.status).toBe(400);
+  });
+
+  it("returns inactive draft invitation on ?preview=1 only when a valid operator cookie is present", async () => {
+    process.env.ADMIN_SECRET = "test-preview-operator-secret";
+    const draftInvitation = createMockInvitation({
+      uid: "draft-client-2026",
+      is_active: false,
+    });
+    const mockPool = createMockPool({
+      "FROM invitations": (sql) => {
+        if (sql.includes("is_active = TRUE")) {
+          return { rows: [] };
+        }
+        return { rows: [draftInvitation] };
+      },
+      "FROM agenda": { rows: [createMockAgenda()] },
+    });
+    getDbClient.mockResolvedValue(mockPool);
+
+    // Anonymous caller passing ?preview=1 still gets 404 (fail-closed)
+    const anonRes = await app.request("/invitation/draft-client-2026?preview=1");
+    expect(anonRes.status).toBe(404);
+
+    // Authenticated operator cookie unlocks draft preview with no-store
+    const issued = createAdminSessionToken({});
+    const adminRes = await app.request(
+      "/invitation/draft-client-2026?preview=1",
+      {
+        headers: {
+          Cookie: `${ADMIN_SESSION_COOKIE}=${issued.token}`,
+        },
+      },
+    );
+    const adminJson = await adminRes.json();
+
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.headers.get("cache-control")).toBe("no-store");
+    expect(adminJson.data.uid).toBe("draft-client-2026");
+    expect(adminJson.data.is_active).toBe(false);
+    expect(adminJson.data.stats_token).toBeUndefined();
   });
 
   it("returns sanitized 500 on database error", async () => {

@@ -124,4 +124,20 @@ CREATE INDEX IF NOT EXISTS idx_wishes_rate_limit
     ON wishes (invitation_id, submitter_hash, created_at DESC)
     WHERE submitter_hash IS NOT NULL;
 
+-- 5. Schema migrations registry
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version VARCHAR(255) PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 6. Serverless-safe operator login rate limiting (non-PII salted IP hashes)
+CREATE TABLE IF NOT EXISTS admin_login_attempts (
+    id SERIAL PRIMARY KEY,
+    client_hash VARCHAR(64) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_login_attempts_hash_time
+    ON admin_login_attempts (client_hash, created_at DESC);
+
 COMMIT;

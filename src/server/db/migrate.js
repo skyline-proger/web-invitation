@@ -1,5 +1,6 @@
 /**
  * Idempotent PostgreSQL migration runner for MyShaqyru.kz
+ * Tracks applied migration versions in `schema_migrations`.
  * Usage: bun run db:migrate
  */
 
@@ -12,14 +13,23 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const MIGRATION_PATHS = [
   path.join(__dirname, "migrations", "002-saas-schema-refactor.sql"),
   path.join(__dirname, "migrations", "003-stats-token.sql"),
+  path.join(__dirname, "migrations", "004-admin-login-attempts.sql"),
 ];
 export const DEFAULT_MIGRATION_PATH = MIGRATION_PATHS[0];
 
+const CREATE_SCHEMA_MIGRATIONS_SQL = `
+  CREATE TABLE IF NOT EXISTS schema_migrations (
+    version VARCHAR(255) PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )
+`;
+
 /**
- * Execute one or more SQL migration files using an existing pg Client (testable without live DB).
+ * Execute pending SQL migration files using an existing pg Client (testable without live DB).
+ * Records each executed filename in `schema_migrations` so already-applied files are skipped.
  * @param {import('pg').Client} client
  * @param {string|string[]} [migrationPaths]
- * @returns {Promise<{users: number, invitations: number, agenda: number, wishes: number}>}
+ * @returns {Promise<{users: number, invitations: number, agenda: number, wishes: number, applied: string[], skipped: string[]}>}
  */
 export async function runMigration(
   client,
@@ -29,13 +39,37 @@ export async function runMigration(
     ? migrationPaths
     : [migrationPaths];
 
+  await client.query(CREATE_SCHEMA_MIGRATIONS_SQL);
+
+  const existing = await client.query(
+    "SELECT version FROM schema_migrations ORDER BY version ASC",
+  );
+  const appliedSet = new Set(
+    (existing?.rows || []).map((row) => String(row.version)),
+  );
+
+  const applied = [];
+  const skipped = [];
+
   for (const migrationPath of paths) {
+    const version = path.basename(migrationPath);
+    if (appliedSet.has(version)) {
+      skipped.push(version);
+      continue;
+    }
+
     const sql = await readFile(migrationPath, "utf8");
     if (!sql.trim()) {
       throw new Error(`Migration file is empty: ${migrationPath}`);
     }
 
     await client.query(sql);
+    await client.query(
+      "INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING",
+      [version],
+    );
+    appliedSet.add(version);
+    applied.push(version);
   }
 
   const summary = await client.query(`
@@ -46,7 +80,11 @@ export async function runMigration(
       (SELECT COUNT(*)::int FROM wishes) AS wishes
   `);
 
-  return summary.rows[0];
+  return {
+    ...summary.rows[0],
+    applied,
+    skipped,
+  };
 }
 
 async function main() {
@@ -80,7 +118,10 @@ async function main() {
     );
 
     await client.connect();
-    const counts = await runMigration(client, MIGRATION_PATHS);
+    const { applied, skipped, ...counts } = await runMigration(
+      client,
+      MIGRATION_PATHS,
+    );
 
     console.log(
       JSON.stringify({
@@ -88,6 +129,8 @@ async function main() {
         operation: "db_migrate",
         status: "completed",
         durationMs: Date.now() - startedAt,
+        applied,
+        skipped,
         counts,
       }),
     );

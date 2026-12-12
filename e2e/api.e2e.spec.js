@@ -2,7 +2,7 @@
  * E2E API flow tests against the consolidated Hono app (mocked PostgreSQL pool).
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import app from "../src/server/index.js";
 import {
   MOCK_INVITATION_ID,
@@ -396,5 +396,293 @@ describe("E2E: MyShaqyru.kz API", () => {
       "https://myshaqyru.kz/brand/logo-icon-emerald-card.png",
     );
     expect(html).toContain("https://myshaqyru.kz/e2e-test-wedding");
+  });
+});
+
+describe("E2E Operator Admin Studio Lifecycle (/api/admin/*)", () => {
+  const originalSecret = process.env.ADMIN_SECRET;
+
+  function createStatefulAdminPool() {
+    const invitations = new Map();
+    const agendas = new Map();
+    let nextAgendaId = 1;
+
+    const query = vi.fn(async (sql, params = []) => {
+      if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") {
+        return { rows: [] };
+      }
+
+      if (sql.includes("FROM admin_login_attempts")) {
+        return { rows: [{ recent_count: 0 }] };
+      }
+      if (
+        sql.includes("INSERT INTO admin_login_attempts") ||
+        sql.includes("DELETE FROM admin_login_attempts")
+      ) {
+        return { rows: [] };
+      }
+
+      if (sql.includes("INSERT INTO invitations")) {
+        const [uid, event_type, template_id, is_active, stats_token, event_date, contentJson] =
+          params;
+        const row = {
+          id: `uuid-${uid}`,
+          uid,
+          owner_id: null,
+          event_type,
+          template_id,
+          is_active,
+          stats_token,
+          event_date,
+          content: JSON.parse(contentJson),
+          created_at: "2026-06-01T10:00:00.000Z",
+          updated_at: "2026-06-01T10:00:00.000Z",
+        };
+        invitations.set(uid, row);
+        agendas.set(row.id, []);
+        return { rows: [row] };
+      }
+
+      if (sql.includes("INSERT INTO agenda")) {
+        const [
+          invitation_id,
+          sort_order,
+          event_date,
+          time_label,
+          start_time,
+          end_time,
+          titleJson,
+          descJson,
+          location,
+          address,
+        ] = params;
+        const row = {
+          id: nextAgendaId++,
+          invitation_id,
+          sort_order,
+          event_date,
+          time_label,
+          start_time,
+          end_time,
+          title: JSON.parse(titleJson),
+          description: JSON.parse(descJson),
+          location,
+          address,
+        };
+        const list = agendas.get(invitation_id) || [];
+        list.push(row);
+        agendas.set(invitation_id, list);
+        return { rows: [row] };
+      }
+
+      if (sql.includes("DELETE FROM agenda")) {
+        agendas.set(params[0], []);
+        return { rows: [] };
+      }
+
+      if (sql.includes("SET stats_token")) {
+        const row = invitations.get(params[0]);
+        if (!row) return { rows: [] };
+        row.stats_token = params[1];
+        row.updated_at = "2026-06-01T11:00:00.000Z";
+        return { rows: [{ uid: row.uid, stats_token: row.stats_token, updated_at: row.updated_at }] };
+      }
+
+      if (sql.includes("SET is_active = FALSE")) {
+        const row = invitations.get(params[0]);
+        if (!row) return { rows: [] };
+        row.is_active = false;
+        return { rows: [{ uid: row.uid, is_active: false }] };
+      }
+
+      if (sql.includes("UPDATE invitations")) {
+        const [id, event_type, template_id, is_active, event_date, contentJson] =
+          params;
+        const row = [...invitations.values()].find((item) => item.id === id);
+        if (!row) return { rows: [] };
+        row.event_type = event_type;
+        row.template_id = template_id;
+        row.is_active = is_active;
+        row.event_date = event_date;
+        row.content = JSON.parse(contentJson);
+        return { rows: [row] };
+      }
+
+      if (sql.includes("FROM invitations") && sql.includes("WHERE uid = $1")) {
+        const row = invitations.get(params[0]);
+        if (!row) return { rows: [] };
+        if (sql.includes("AND is_active = TRUE") && !row.is_active) {
+          return { rows: [] };
+        }
+        return { rows: [row] };
+      }
+
+      if (sql.includes("FROM agenda")) {
+        return { rows: agendas.get(params[0]) || [] };
+      }
+
+      if (sql.includes("FROM wishes")) {
+        return {
+          rows: [{ total_wishes: 0, attending_count: 0, attending_guests: 0 }],
+        };
+      }
+
+      return { rows: [] };
+    });
+
+    return {
+      query,
+      connect: vi.fn(async () => ({ query, release: vi.fn() })),
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.ADMIN_SECRET = "e2e-operator-secret-123";
+    getDbClient.mockResolvedValue(createStatefulAdminPool());
+  });
+
+  afterEach(() => {
+    if (originalSecret === undefined) {
+      delete process.env.ADMIN_SECRET;
+    } else {
+      process.env.ADMIN_SECRET = originalSecret;
+    }
+  });
+
+  it("runs login -> create draft -> preview draft -> activate & edit -> replace agenda -> rotate token -> deactivate -> logout", async () => {
+    // 1. Login and capture HttpOnly session cookie
+    const loginRes = await app.request("/api/admin/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: "e2e-operator-secret-123" }),
+    });
+    expect(loginRes.status).toBe(200);
+    const cookie = (loginRes.headers.get("set-cookie") || "").split(";")[0];
+    expect(cookie).toContain("ms_admin_session=");
+
+    // 2. Create draft invitation (`is_active: false`)
+    const createRes = await app.request("/api/admin/invitations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        uid: "e2e-client-2026",
+        event_type: "kyz_uzatu",
+        template_id: "kazakh-royal",
+        is_active: false,
+        event_date: "2026-09-20",
+        content: {
+          default_locale: "kz",
+          locales: {
+            kz: {
+              title: "Дананың қыз ұзату тойы",
+              hosts: { groom_name: "Ербол", bride_name: "Дана" },
+              venue: { name: "Ақсарай" },
+            },
+          },
+        },
+        agenda: [
+          {
+            start_time: "18:00",
+            end_time: "19:00",
+            title: { kz: "Қарсы алу", ru: "Сбор гостей" },
+          },
+        ],
+      }),
+    });
+    const created = (await createRes.json()).data;
+    expect(createRes.status).toBe(201);
+    expect(created.is_active).toBe(false);
+    const initialToken = created.stats_token;
+    expect(initialToken).toMatch(/^[a-f0-9]{32}$/);
+
+    // 3. Draft is hidden publicly (404) but accessible via authenticated ?preview=1
+    expect(
+      (await app.request("/api/invitation/e2e-client-2026")).status,
+    ).toBe(404);
+    expect(
+      (await app.request("/api/invitation/e2e-client-2026?preview=1")).status,
+    ).toBe(404);
+
+    const previewRes = await app.request(
+      "/api/invitation/e2e-client-2026?preview=1",
+      { headers: { Cookie: cookie } },
+    );
+    expect(previewRes.status).toBe(200);
+    expect(previewRes.headers.get("cache-control")).toBe("no-store");
+    expect((await previewRes.json()).data.title).toBe(
+      "Дананың қыз ұзату тойы",
+    );
+
+    // 4. Activate & update venue via PATCH
+    const patchRes = await app.request("/api/admin/invitations/e2e-client-2026", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({
+        is_active: true,
+        content: { locales: { kz: { venue: { name: "Ақсарай Grand" } } } },
+      }),
+    });
+    expect(patchRes.status).toBe(200);
+
+    // 5. Replace agenda transactionally
+    const agendaRes = await app.request(
+      "/api/admin/invitations/e2e-client-2026/agenda",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({
+          agenda: [
+            {
+              start_time: "17:30",
+              end_time: "18:30",
+              title: { kz: "Фуршет", ru: "Фуршет" },
+            },
+            {
+              start_time: "18:30",
+              end_time: "23:00",
+              title: { kz: "Негізгі бөлім", ru: "Основная часть" },
+            },
+          ],
+        }),
+      },
+    );
+    expect(agendaRes.status).toBe(200);
+    expect((await agendaRes.json()).data.agenda).toHaveLength(2);
+
+    // 6. Verify live public invitation now serves updated venue + 2 agenda items (without stats_token)
+    const publicRes = await app.request("/api/invitation/e2e-client-2026");
+    const publicJson = await publicRes.json();
+    expect(publicRes.status).toBe(200);
+    expect(publicJson.data.location).toBe("Ақсарай Grand");
+    expect(publicJson.data.agenda).toHaveLength(2);
+    expect(publicJson.data.stats_token).toBeUndefined();
+
+    // 7. Rotate host stats token
+    const rotateRes = await app.request(
+      "/api/admin/invitations/e2e-client-2026/rotate-stats-token",
+      { method: "POST", headers: { Cookie: cookie } },
+    );
+    const rotated = (await rotateRes.json()).data;
+    expect(rotateRes.status).toBe(200);
+    expect(rotated.stats_token).not.toBe(initialToken);
+
+    // 8. Soft-deactivate & verify public route returns 404 again
+    const delRes = await app.request("/api/admin/invitations/e2e-client-2026", {
+      method: "DELETE",
+      headers: { Cookie: cookie },
+    });
+    expect(delRes.status).toBe(200);
+    expect(
+      (await app.request("/api/invitation/e2e-client-2026")).status,
+    ).toBe(404);
+
+    // 9. Logout clears cookie
+    const logoutRes = await app.request("/api/admin/auth/logout", {
+      method: "POST",
+      headers: { Cookie: cookie },
+    });
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
   });
 });

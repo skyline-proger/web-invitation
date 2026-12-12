@@ -155,7 +155,7 @@ export async function fetchHostGuests(uid, options = {}) {
 /**
  * Get invitation details
  * @param {string} uid - Invitation UID
- * @param {object} [options] - Optional query params (lang: "kz" | "ru")
+ * @param {object} [options] - Optional query params (lang: "kz" | "ru", preview: boolean)
  * @returns {Promise<object>} Invitation data
  */
 export async function fetchInvitation(uid, options = {}) {
@@ -166,8 +166,14 @@ export async function fetchInvitation(uid, options = {}) {
   if (options.lang) {
     url.searchParams.set("lang", options.lang);
   }
+  if (options.preview) {
+    url.searchParams.set("preview", "1");
+  }
 
-  const response = await fetch(url);
+  const response = await fetch(
+    url,
+    options.preview ? { credentials: "include" } : undefined,
+  );
   const json = await parseJsonSafe(response);
 
   if (!response.ok) {

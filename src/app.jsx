@@ -13,6 +13,9 @@ const DEFAULT_BRAND_ICON = "/brand/logo-icon-emerald-card.png";
 const HostStatsPage = lazy(
   () => import("@/features/stats/components/host-stats-page"),
 );
+const AdminStudioPage = lazy(
+  () => import("@/features/admin/components/admin-studio-page"),
+);
 
 function PublicInvitationApp() {
   const [isInvitationOpen, setIsInvitationOpen] = useState(false);
@@ -169,6 +172,14 @@ function App() {
       <HelmetProvider>
         <Routes>
           <Route path="/" element={<RootRoute />} />
+          <Route
+            path="/admin"
+            element={
+              <Suspense fallback={statsFallback}>
+                <AdminStudioPage />
+              </Suspense>
+            }
+          />
           <Route
             path="/:uid/stats"
             element={
