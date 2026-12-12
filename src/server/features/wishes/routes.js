@@ -13,8 +13,12 @@ import {
 } from "../../schemas.js";
 import { getDbClient } from "../../lib/db-client.js";
 import { errorResponse, logOperationError } from "../../lib/logger.js";
-import { formatWishRow } from "./helpers.js";
-import { createWishForUid, resolveActiveInvitation } from "./service.js";
+import { extractStatsKey, formatWishRow } from "./helpers.js";
+import {
+  createWishForUid,
+  deleteWishForUid,
+  resolveActiveInvitation,
+} from "./service.js";
 
 const wishesRoutes = new Hono();
 
@@ -142,29 +146,25 @@ wishesRoutes.get(
 
 /**
  * DELETE /api/:uid/wishes/:id
- * Delete a wish scoped to its invitation (admin operation).
+ * Delete a wish scoped to its invitation (requires valid host `stats_token`).
  */
 wishesRoutes.delete(
   "/:id",
   zValidator("param", wishIdParamSchema),
   async (c) => {
     const { uid, id } = c.req.valid("param");
+    const accessKey = extractStatsKey(c);
 
     try {
       const pool = await getDbClient(c);
-      const result = await pool.query(
-        `DELETE FROM wishes
-         WHERE id = $1
-           AND invitation_id = (SELECT id FROM invitations WHERE uid = $2)
-         RETURNING id`,
-        [id, uid],
-      );
+      const outcome = await deleteWishForUid(pool, uid, id, accessKey);
 
-      if (result.rows.length === 0) {
-        return errorResponse(c, 404, "Wish not found", "NOT_FOUND");
+      if (!outcome.ok) {
+        return errorResponse(c, outcome.status, outcome.error, outcome.code);
       }
 
-      return c.json({ success: true, message: "Wish deleted" });
+      c.header("Cache-Control", "no-store");
+      return c.json({ success: true, message: outcome.message });
     } catch (error) {
       logOperationError(c, "delete_wish", error, { uid, wishId: id });
       return errorResponse(c, 500, "Internal server error", "INTERNAL_ERROR");

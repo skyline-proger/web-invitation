@@ -1,18 +1,12 @@
 User-agent: *
-Disallow: /
+Allow: /$
+Disallow: /api/
+Disallow: /*/stats
+Disallow: /*/guests
 
-# Prevent archiving by Internet Archive
+# Prevent web archiving of private client invitation pages
 User-agent: ia_archiver
 Disallow: /
 
-# Prevent archiving by Wayback Machine
 User-agent: archive.org_bot
 Disallow: /
-
-# Prevent other web archives
-User-agent: archive
-Disallow: /
-
-# Prevent all crawling and caching
-Noarchive: *
-Nocache: *

@@ -5,6 +5,17 @@
       "destination": "/api/index.js"
     },
     {
+      "source": "/:uid([a-z0-9-]+)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(whatsapp|telegrambot|facebookexternalhit|facebot|twitterbot|vkshare|instagram|linkedinbot|slackbot|discordbot|applebot|viber).*"
+        }
+      ],
+      "destination": "/api/og/:uid"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

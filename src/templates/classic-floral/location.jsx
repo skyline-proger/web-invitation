@@ -53,24 +53,27 @@ export default function Location() {
         </motion.div>
 
         <div className="max-w-2xl mx-auto grid md:grid-row-2 gap-8 items-center">
-          <motion.div
-            initial={{ opacity: 0, x: -50 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.8 }}
-            viewport={{ once: true }}
-            className="w-full h-[400px] rounded-2xl overflow-hidden shadow-lg border-4 border-border bg-muted"
-          >
-            <iframe
-              src={config.maps_embed}
-              width="100%"
-              height="100%"
-              style={{ border: 0 }}
-              allowFullScreen=""
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="w-full h-full grayscale hover:grayscale-0 transition-all duration-700"
-            />
-          </motion.div>
+          {config.maps_embed && (
+            <motion.div
+              initial={{ opacity: 0, x: -50 }}
+              whileInView={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.8 }}
+              viewport={{ once: true }}
+              className="w-full h-[400px] rounded-2xl overflow-hidden shadow-lg border-4 border-border bg-muted"
+            >
+              <iframe
+                title={config.location || "Той өтетін орын картасы"}
+                src={config.maps_embed}
+                width="100%"
+                height="100%"
+                style={{ border: 0 }}
+                allowFullScreen=""
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                className="w-full h-full grayscale hover:grayscale-0 transition-all duration-700"
+              />
+            </motion.div>
+          )}
 
           <motion.div
             initial={{ opacity: 0, x: 50 }}
@@ -104,20 +107,22 @@ export default function Location() {
                   <p className="text-muted-foreground">{config.time}</p>
                 </div>
 
-                <div className="pt-4">
-                  <motion.a
-                    href={config.maps_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    viewport={{ once: true }}
-                    className="w-full flex items-center justify-center gap-1.5 bg-background text-primary px-4 py-3 rounded-lg border border-primary hover:bg-primary hover:text-primary-foreground transition-all duration-300 text-sm font-bold uppercase tracking-widest"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Картаны көру</span>
-                  </motion.a>
-                </div>
+                {config.maps_url && (
+                  <div className="pt-4">
+                    <motion.a
+                      href={config.maps_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.98 }}
+                      viewport={{ once: true }}
+                      className="w-full flex items-center justify-center gap-1.5 bg-background text-primary px-4 py-3 rounded-lg border border-primary hover:bg-primary hover:text-primary-foreground transition-all duration-300 text-sm font-bold uppercase tracking-widest"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Картаны көру</span>
+                    </motion.a>
+                  </div>
+                )}
               </div>
             </div>
           </motion.div>

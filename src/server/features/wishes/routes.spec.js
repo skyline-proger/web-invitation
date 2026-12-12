@@ -233,20 +233,72 @@ describe("wishes routes", () => {
       expect(json.hasSubmitted).toBe(true);
     });
 
-    it("deletes wish scoped to invitation and validates wish ID", async () => {
+    it("enforces host stats_token on DELETE (including demo) and validates wish ID", async () => {
       getDbClient.mockResolvedValue(
         createMockPool({
-          "DELETE FROM wishes": { rows: [{ id: 1 }] },
+          "FROM invitations": (_sql, params) => {
+            if (params[0] === "atyrau-toy-2026") {
+              return {
+                rows: [
+                  {
+                    id: MOCK_INVITATION_ID,
+                    uid: "atyrau-toy-2026",
+                    stats_token: MOCK_STATS_TOKEN,
+                  },
+                ],
+              };
+            }
+            if (params[0] === "demo") {
+              return {
+                rows: [
+                  {
+                    id: MOCK_INVITATION_ID,
+                    uid: "demo",
+                    stats_token: MOCK_STATS_TOKEN,
+                  },
+                ],
+              };
+            }
+            return { rows: [] };
+          },
+          "DELETE FROM wishes": (_sql, params) =>
+            params[0] === 1 && params[1] === MOCK_INVITATION_ID
+              ? { rows: [{ id: 1 }] }
+              : { rows: [] },
         }),
       );
 
-      const okRes = await app.request("/atyrau-toy-2026/wishes/1", {
+      // Unauthenticated DELETE is rejected (403)
+      const unauthRes = await app.request("/atyrau-toy-2026/wishes/1", {
         method: "DELETE",
       });
+      expect(unauthRes.status).toBe(403);
+      expect((await unauthRes.json()).code).toBe("FORBIDDEN");
+
+      // Keyless DELETE on demo is also rejected (no demo bypass on mutations)
+      const demoUnauthRes = await app.request("/demo/wishes/1", {
+        method: "DELETE",
+      });
+      expect(demoUnauthRes.status).toBe(403);
+
+      // Authenticated DELETE succeeds with X-Stats-Key
+      const okRes = await app.request("/atyrau-toy-2026/wishes/1", {
+        method: "DELETE",
+        headers: { "x-stats-key": MOCK_STATS_TOKEN },
+      });
       expect(okRes.status).toBe(200);
+      expect(okRes.headers.get("cache-control")).toBe("no-store");
+
+      // Non-existent wish returns 404 when authorized
+      const missingWishRes = await app.request("/atyrau-toy-2026/wishes/999", {
+        method: "DELETE",
+        headers: { "x-stats-key": MOCK_STATS_TOKEN },
+      });
+      expect(missingWishRes.status).toBe(404);
 
       const badRes = await app.request("/atyrau-toy-2026/wishes/not-a-num", {
         method: "DELETE",
+        headers: { "x-stats-key": MOCK_STATS_TOKEN },
       });
       expect(badRes.status).toBe(400);
     });

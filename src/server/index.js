@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { zValidator } from "@hono/zod-validator";
 
-import { invitationRoutes } from "./features/invitation/index.js";
+import { invitationRoutes, ogRoutes } from "./features/invitation/index.js";
 import {
   wishesRoutes,
   createWishForUid,
@@ -27,6 +27,59 @@ import {
   requestObservability,
 } from "./lib/logger.js";
 
+const STATIC_ALLOWED_ORIGINS = new Set([
+  "https://myshaqyru.kz",
+  "https://www.myshaqyru.kz",
+]);
+
+const DYNAMIC_ALLOWED_ORIGIN_PATTERNS = [
+  /^https:\/\/[a-z0-9-]+\.vercel\.app$/i,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i,
+];
+
+/**
+ * Resolve whether an incoming CORS Origin header is trusted.
+ * Returns the origin string if allowed, or null if blocked (never reflects arbitrary origins).
+ * @param {string} origin
+ * @param {string} [envOrigins]
+ * @returns {string | null}
+ */
+export function resolveAllowedCorsOrigin(
+  origin,
+  envOrigins = process.env.ALLOWED_ORIGINS || "",
+) {
+  if (!origin || typeof origin !== "string") {
+    return null;
+  }
+
+  const normalized = origin.trim().replace(/\/+$/, "");
+  if (!normalized) {
+    return null;
+  }
+
+  if (STATIC_ALLOWED_ORIGINS.has(normalized.toLowerCase())) {
+    return normalized;
+  }
+
+  if (
+    DYNAMIC_ALLOWED_ORIGIN_PATTERNS.some((pattern) => pattern.test(normalized))
+  ) {
+    return normalized;
+  }
+
+  if (envOrigins) {
+    const configured = envOrigins
+      .split(",")
+      .map((item) => item.trim().replace(/\/+$/, "").toLowerCase())
+      .filter(Boolean);
+    if (configured.includes(normalized.toLowerCase())) {
+      return normalized;
+    }
+  }
+
+  return null;
+}
+
 const app = new Hono();
 const api = new Hono();
 
@@ -36,7 +89,7 @@ app.use("*", requestObservability());
 app.use(
   "*",
   cors({
-    origin: (origin) => origin || "*",
+    origin: (origin) => resolveAllowedCorsOrigin(origin),
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowHeaders: [
       "Content-Type",
@@ -60,6 +113,9 @@ app.onError((error, c) => {
 
 // Invitation routes: GET /api/invitation/:uid
 api.route("/invitation", invitationRoutes);
+
+// Crawler Open Graph HTML responder: GET /api/og/:uid
+api.route("/og", ogRoutes);
 
 // Flat RSVP alias: POST /api/wishes (accepts uid or invitation_uid in JSON body)
 api.post("/wishes", zValidator("json", createWishWithUidSchema), async (c) => {

@@ -190,13 +190,21 @@ async function resolveHostInvitation(pool, uid) {
 }
 
 /**
- * Resolve and authorize host stats/guests access for an invitation.
- * Public demos (`uid === "demo"` or `uid.startsWith("demo-")`) bypass token verification.
+ * Resolve and authorize host stats/guests/moderation access for an invitation.
+ * Public demos (`uid === "demo"` or `uid.startsWith("demo-")`) bypass token verification
+ * only when `allowDemoBypass` is true (read-only stats/guests); mutating operations
+ * must always require a valid `stats_token`.
  * @param {import('pg').Pool} pool
  * @param {string} uid
  * @param {string} [accessKey]
+ * @param {{ allowDemoBypass?: boolean }} [options]
  */
-async function authorizeHostAccess(pool, uid, accessKey = "") {
+async function authorizeHostAccess(
+  pool,
+  uid,
+  accessKey = "",
+  { allowDemoBypass = true } = {},
+) {
   const invitation = await resolveHostInvitation(pool, uid);
   if (!invitation) {
     return {
@@ -207,10 +215,8 @@ async function authorizeHostAccess(pool, uid, accessKey = "") {
     };
   }
 
-  if (
-    !isPublicStatsDemoUid(uid) &&
-    !verifyStatsToken(accessKey, invitation.stats_token)
-  ) {
+  const bypassForDemo = allowDemoBypass && isPublicStatsDemoUid(uid);
+  if (!bypassForDemo && !verifyStatsToken(accessKey, invitation.stats_token)) {
     return {
       ok: false,
       status: 403,
@@ -220,6 +226,46 @@ async function authorizeHostAccess(pool, uid, accessKey = "") {
   }
 
   return { ok: true, invitation };
+}
+
+/**
+ * Delete a wish scoped to an active invitation after verifying the host's `stats_token`.
+ * Never bypasses auth for `demo`/`demo-*` so anonymous callers cannot wipe demo RSVPs.
+ * @param {import('pg').Pool} pool
+ * @param {string} uid
+ * @param {number} wishId
+ * @param {string} [accessKey]
+ */
+export async function deleteWishForUid(pool, uid, wishId, accessKey = "") {
+  const auth = await authorizeHostAccess(pool, uid, accessKey, {
+    allowDemoBypass: false,
+  });
+  if (!auth.ok) {
+    return auth;
+  }
+
+  const result = await pool.query(
+    `DELETE FROM wishes
+     WHERE id = $1
+       AND invitation_id = $2
+     RETURNING id`,
+    [wishId, auth.invitation.id],
+  );
+
+  if (result.rows.length === 0) {
+    return {
+      ok: false,
+      status: 404,
+      error: "Wish not found",
+      code: "NOT_FOUND",
+    };
+  }
+
+  return {
+    ok: true,
+    status: 200,
+    message: "Wish deleted",
+  };
 }
 
 /**

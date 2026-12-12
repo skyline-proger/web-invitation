@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Hono } from "hono";
 import invitationRoutes from "./routes.js";
+import ogRoutes from "./og.js";
 import {
   createMockPool,
   createMockInvitation,
@@ -130,5 +131,69 @@ describe("invitation routes", () => {
     expect(res.status).toBe(500);
     expect(json.success).toBe(false);
     expect(json.error).toBe("Internal server error");
+  });
+});
+
+describe("og preview routes", () => {
+  let app;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    app = new Hono();
+    app.route("/og", ogRoutes);
+  });
+
+  it("renders escaped Open Graph HTML for active invitation and falls back from missing legacy og_image", async () => {
+    const mockInvitation = createMockInvitation({
+      content: {
+        ...createMockInvitation().content,
+        locales: {
+          kz: {
+            ...createMockInvitation().content.locales.kz,
+            title: 'Арман & <script>"Әсел"</script>',
+            description: "Құтты <b>тойға</b> шақыру",
+          },
+        },
+      },
+    });
+
+    getDbClient.mockResolvedValue(
+      createMockPool({ "FROM invitations": { rows: [mockInvitation] } }),
+    );
+
+    const res = await app.request("/og/atyrau-toy-2026", {
+      headers: {
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "myshaqyru.kz",
+      },
+    });
+    const html = await res.text();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(res.headers.get("cache-control")).toContain("s-maxage=300");
+    expect(html).toContain(
+      'property="og:title" content="Арман &amp; &lt;script&gt;&quot;Әсел&quot;&lt;/script&gt;"',
+    );
+    expect(html).not.toContain("<script>");
+    expect(html).toContain(
+      'property="og:image" content="https://myshaqyru.kz/brand/logo-icon-emerald-card.png"',
+    );
+    expect(html).toContain(
+      'property="og:url" content="https://myshaqyru.kz/atyrau-toy-2026"',
+    );
+  });
+
+  it("returns 404 fallback brand OG HTML for missing invitation", async () => {
+    getDbClient.mockResolvedValue(
+      createMockPool({ "FROM invitations": { rows: [] } }),
+    );
+
+    const res = await app.request("/og/non-existent");
+    const html = await res.text();
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(html).toContain("MyShaqyru.kz");
   });
 });

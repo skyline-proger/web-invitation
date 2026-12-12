@@ -6,6 +6,9 @@ import { InvitationProvider, useInvitation } from "@/features/invitation";
 import { useAudio, DEFAULT_AUDIO_SRC } from "@/hooks/use-audio";
 import { resolveTemplateId, getTemplateEntry } from "@/templates";
 import ShowcaseLandingPage from "@/pages/landing-page";
+import ErrorBoundary from "@/components/layout/error-boundary";
+
+const DEFAULT_BRAND_ICON = "/brand/logo-icon-emerald-card.png";
 
 const HostStatsPage = lazy(
   () => import("@/features/stats/components/host-stats-page"),
@@ -34,18 +37,9 @@ function PublicInvitationApp() {
     setIsInvitationOpen(true);
   };
 
-  // 1. COMING SOON PAGE (No UID detected in URL or Storage)
+  // 1. FALLBACK WHEN NO UID IS PRESENT
   if (!uid) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-background text-center p-6">
-        <h1 className="text-4xl font-serif mb-4 text-foreground">
-          MyShaqury.kz
-        </h1>
-        <p className="text-muted-foreground tracking-widest uppercase text-sm">
-          Платформа жақында ашылады...
-        </p>
-      </div>
-    );
+    return <ShowcaseLandingPage />;
   }
 
   // 2. LOADING STATE
@@ -85,6 +79,14 @@ function PublicInvitationApp() {
 
   const currentUrl =
     typeof window !== "undefined" ? window.location.href : "";
+  const resolvedOgImage =
+    config.ogImage && config.ogImage !== "/images/og-image.jpg"
+      ? config.ogImage
+      : DEFAULT_BRAND_ICON;
+  const resolvedFavicon =
+    config.favicon && config.favicon !== "/images/favicon.ico"
+      ? config.favicon
+      : DEFAULT_BRAND_ICON;
 
   return (
     <>
@@ -106,13 +108,13 @@ function PublicInvitationApp() {
         <meta property="og:url" content={currentUrl} />
         <meta property="og:title" content={config.title} />
         <meta property="og:description" content={config.description} />
-        <meta property="og:image" content={config.ogImage} />
+        <meta property="og:image" content={resolvedOgImage} />
         <meta property="twitter:card" content="summary_large_image" />
         <meta property="twitter:url" content={currentUrl} />
         <meta property="twitter:title" content={config.title} />
         <meta property="twitter:description" content={config.description} />
-        <meta property="twitter:image" content={config.ogImage} />
-        <link rel="icon" type="image/x-icon" href={config.favicon} />
+        <meta property="twitter:image" content={resolvedOgImage} />
+        <link rel="icon" type="image/png" href={resolvedFavicon} />
         <meta name="theme-color" content={templateEntry.themeColor} />
       </Helmet>
 
@@ -163,35 +165,37 @@ const statsFallback = (
 
 function App() {
   return (
-    <HelmetProvider>
-      <Routes>
-        <Route path="/" element={<RootRoute />} />
-        <Route
-          path="/:uid/stats"
-          element={
-            <Suspense fallback={statsFallback}>
-              <HostStatsPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path="/:uid/guests"
-          element={
-            <Suspense fallback={statsFallback}>
-              <HostStatsPage />
-            </Suspense>
-          }
-        />
-        <Route
-          path="*"
-          element={
-            <InvitationProvider>
-              <PublicInvitationApp />
-            </InvitationProvider>
-          }
-        />
-      </Routes>
-    </HelmetProvider>
+    <ErrorBoundary>
+      <HelmetProvider>
+        <Routes>
+          <Route path="/" element={<RootRoute />} />
+          <Route
+            path="/:uid/stats"
+            element={
+              <Suspense fallback={statsFallback}>
+                <HostStatsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/:uid/guests"
+            element={
+              <Suspense fallback={statsFallback}>
+                <HostStatsPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="*"
+            element={
+              <InvitationProvider>
+                <PublicInvitationApp />
+              </InvitationProvider>
+            }
+          />
+        </Routes>
+      </HelmetProvider>
+    </ErrorBoundary>
   );
 }
 

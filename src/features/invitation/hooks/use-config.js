@@ -1,8 +1,7 @@
-import { useInvitation } from "@/features/invitation/invitation-context";
+import { useInvitation } from "@/features/invitation/use-invitation";
 
 export function useConfig() {
   const { config } = useInvitation();
 
-  // No more fallback! Just return the real database config.
-  return config; 
+  return config;
 }

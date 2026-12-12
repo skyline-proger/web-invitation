@@ -55,7 +55,7 @@ function createE2eMockPool() {
   return {
     query: vi.fn(async (sql, params) => {
       if (sql.includes("DELETE FROM wishes")) {
-        return params[0] === 1 && params[1] === "e2e-test-wedding"
+        return params[0] === 1 && params[1] === MOCK_INVITATION_ID
           ? { rows: [{ id: 1 }] }
           : { rows: [] };
       }
@@ -216,11 +216,27 @@ describe("E2E: MyShaqyru.kz API", () => {
           method: "DELETE",
         })
       ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request("/api/demo/wishes/1", {
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request("/api/e2e-test-wedding/wishes/1", {
+          method: "DELETE",
+          headers: { "x-stats-key": MOCK_STATS_TOKEN },
+        })
+      ).status,
     ).toBe(200);
     expect(
       (
         await app.request("/api/e2e-test-wedding/wishes/999", {
           method: "DELETE",
+          headers: { "x-stats-key": MOCK_STATS_TOKEN },
         })
       ).status,
     ).toBe(404);
@@ -342,5 +358,43 @@ describe("E2E: MyShaqyru.kz API", () => {
       children_count: 0,
       is_public: false,
     });
+  });
+
+  it("enforces explicit CORS allowlist and blocks untrusted origins", async () => {
+    const allowedRes = await app.request("/api/invitation/e2e-test-wedding", {
+      headers: { Origin: "https://myshaqyru.kz" },
+    });
+    expect(allowedRes.headers.get("access-control-allow-origin")).toBe(
+      "https://myshaqyru.kz",
+    );
+
+    const previewRes = await app.request("/api/invitation/e2e-test-wedding", {
+      headers: { Origin: "https://myshaqyru-preview.vercel.app" },
+    });
+    expect(previewRes.headers.get("access-control-allow-origin")).toBe(
+      "https://myshaqyru-preview.vercel.app",
+    );
+
+    const blockedRes = await app.request("/api/invitation/e2e-test-wedding", {
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(blockedRes.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("GET /api/og/:uid serves dynamic Open Graph HTML for link crawlers", async () => {
+    const res = await app.request("/api/og/e2e-test-wedding", {
+      headers: {
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "myshaqyru.kz",
+      },
+    });
+    const html = await res.text();
+
+    expect(res.status).toBe(200);
+    expect(html).toContain("Бауыржан мен Айзеренің үйлену тойы");
+    expect(html).toContain(
+      "https://myshaqyru.kz/brand/logo-icon-emerald-card.png",
+    );
+    expect(html).toContain("https://myshaqyru.kz/e2e-test-wedding");
   });
 });

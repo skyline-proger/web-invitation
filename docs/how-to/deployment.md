@@ -1,98 +1,47 @@
-# Deployment Guide
+# Deployment Guide — MyShaqyru.kz
 
-This guide covers deploying Sakeenah to production environments.
+MyShaqyru.kz deploys as a **React 18 + Vite SPA** paired with a **single Hono Serverless Function** (`api/index.js` -> `src/server/index.js`) on **Vercel**, backed by **Neon PostgreSQL**.
 
-## Option 1: Cloudflare Workers (Recommended)
+## Prerequisites
 
-Deploy full-stack application to Cloudflare's edge network.
+- [Bun](https://bun.sh) installed locally (`bun` only — never `npm` or `yarn`)
+- A [Neon PostgreSQL](https://neon.tech) database (`sslmode=require`)
+- A [Vercel](https://vercel.com) project connected to this repository
 
-### Steps
+## Environment Variables
 
-1. **Authenticate with Cloudflare:**
+Configure these in **Vercel Project Settings -> Environment Variables** (and in `.env.local` for local development; never commit `.env.local`):
 
-   ```bash
-   wrangler login
-   ```
+| Variable | Required | Scope | Example / Notes |
+| :--- | :---: | :---: | :--- |
+| `DATABASE_URL` | Yes | Backend | `postgresql://<user>:<password>@<neon-pooler-host>/<db>?sslmode=require` |
+| `VITE_WHATSAPP_PHONE` | Prod | Frontend | Digits only, e.g. `77011234567` (used by landing page order CTAs) |
+| `ALLOWED_ORIGINS` | No | Backend | Optional comma-separated extra CORS origins beyond `myshaqyru.kz` and `*.vercel.app` |
+| `PORT` | No | Local | Local Hono dev port (default `3000`, proxied by `vite.config.js`) |
+| `VITE_API_URL` | No | Frontend | Leave unset to use Vite `/api` proxy locally and Vercel `/api/*` in prod |
+| `VITE_INVITATION_UID` | No | Frontend | Leave unset in prod so `/` serves the showcase landing page |
 
-2. **Create Hyperdrive connection:**
+## Database Setup & Migrations
 
-   ```bash
-   wrangler hyperdrive create wedding-db --connection-string="postgresql://<user>:<password>@<neon-host>/<db>?sslmode=require"
-   ```
-
-3. **Update `wrangler.jsonc`** with your Hyperdrive ID and custom domain
-
-4. **Deploy:**
-
-   ```bash
-   bun run deploy
-   ```
-
-### Benefits
-
-- Global edge distribution (100+ locations)
-- Sub-50ms response times
-- Automatic SSL certificates
-- 100,000 requests/day (free tier)
-
-## Option 2: Separate Hosting
-
-Deploy frontend and backend to different providers.
-
-### Frontend Options
-
-- Vercel
-- Netlify
-- Cloudflare Pages
-
-Deploy the `dist/` folder after running `bun run build`.
-
-### Backend Options
-
-- VPS with Bun runtime
-- Railway
-- Fly.io
-- Render
-
-### Database Options
-
-- Supabase
-- Neon
-- Railway PostgreSQL
-
-### Environment Variables
-
-```env
-VITE_API_URL=https://api.yourdomain.com
-DATABASE_URL=postgresql://user:pass@production-host:5432/sakeenah
-```
-
-### Build Commands
+Run idempotent migrations against your Neon database (using `DATABASE_URL` from `.env.local` or your shell environment):
 
 ```bash
-bun run build    # Frontend production build
-bun run server   # Backend production server
+bun run db:migrate      # Applies idempotent PostgreSQL migrations
+bun run db:seed:demo    # Seeds/resets demo, demo-uzatu, demo-sundet (never touches client rows)
 ```
 
-## Scripts Reference
+## Vercel Routing (`vercel.json`)
+
+- `/api/(.*)` -> `/api/index.js` (single consolidated Hono serverless function)
+- `/:uid([a-z0-9-]+)` for social/messenger crawlers (WhatsApp, Telegram, Instagram, Facebook, VK, Applebot, Viber) -> `/api/og/:uid` (server-rendered Open Graph preview cards)
+- `/(.*)` -> `/index.html` (SPA fallback for browsers)
+
+## Verification Before Deploy
 
 ```bash
-# Development
-bun run dev              # Run client + server concurrently
-bun run dev:client       # Frontend only (Vite)
-bun run dev:server       # Backend only (Hono API)
-
-# Production
-bun run build            # Build frontend to dist/
-bun run preview          # Preview production build
-bun run server           # Run backend server
-
-# Cloudflare Workers
-bun run deploy           # Build + deploy to Workers
-bun run cf:dev           # Test with Workers runtime
-bun run cf:tail          # View live deployment logs
-
-# Utilities
-bun run generate-links   # Generate personalized guest links
-bun run lint             # ESLint code validation
+bun run lint
+bun run test
+bun run build
 ```
+
+Push to `main` (or run `vercel --prod`) to deploy automatically.

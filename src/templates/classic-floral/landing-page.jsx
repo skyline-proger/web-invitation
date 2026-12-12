@@ -5,11 +5,13 @@ import {
   LANDING_BACKGROUND_IMAGE,
 } from "@/features/invitation/lib/background-theme";
 import { formatEventDate } from "@/lib/format-event-date";
+import { getCelebrantNames } from "@/templates/shared/invitation-meta";
 import { motion } from "framer-motion";
 import { Calendar, Clock } from "lucide-react";
 
 const LandingPage = ({ onOpenInvitation }) => {
   const config = useConfig();
+  const celebrants = getCelebrantNames(config);
 
   return (
     <motion.section
@@ -66,26 +68,30 @@ const LandingPage = ({ onOpenInvitation }) => {
                   transition={{ delay: 0.8, duration: 0.8 }}
                   className="text-4xl sm:text-7xl md:text-8xl lg:text-9xl uppercase"
                 >
-                  {config.groomName}
+                  {celebrants.primary}
                 </motion.span>
 
-                <motion.span
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  transition={{ delay: 1.2, type: "spring" }}
-                  className="text-black/40 font-light italic text-3xl sm:text-5xl md:text-6xl my-2 sm:my-4"
-                >
-                  мен
-                </motion.span>
+                {celebrants.isPair && (
+                  <>
+                    <motion.span
+                      initial={{ scale: 0 }}
+                      animate={{ scale: 1 }}
+                      transition={{ delay: 1.2, type: "spring" }}
+                      className="text-black/40 font-light italic text-3xl sm:text-5xl md:text-6xl my-2 sm:my-4"
+                    >
+                      мен
+                    </motion.span>
 
-                <motion.span
-                  initial={{ y: 20, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  transition={{ delay: 1, duration: 0.8 }}
-                  className="text-4xl sm:text-7xl md:text-8xl lg:text-9xl uppercase"
-                >
-                  {config.brideName}
-                </motion.span>
+                    <motion.span
+                      initial={{ y: 20, opacity: 0 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      transition={{ delay: 1, duration: 0.8 }}
+                      className="text-4xl sm:text-7xl md:text-8xl lg:text-9xl uppercase"
+                    >
+                      {celebrants.secondary}
+                    </motion.span>
+                  </>
+                )}
               </h1>
 
               <motion.div

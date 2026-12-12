@@ -85,14 +85,17 @@ export async function checkWishSubmitted(uid, name) {
 }
 
 /**
- * Delete a wish (admin function)
+ * Delete a wish (host moderation — requires valid stats access key)
  * @param {string} uid - Invitation UID
  * @param {number} wishId - Wish ID to delete
+ * @param {string} [key] - Host stats access key sent via X-Stats-Key header
  * @returns {Promise<object>} Response with deletion confirmation
  */
-export async function deleteWish(uid, wishId) {
+export async function deleteWish(uid, wishId, key) {
+  const headers = key ? { "X-Stats-Key": key } : undefined;
   const response = await fetch(`${API_URL}/api/${uid}/wishes/${wishId}`, {
     method: "DELETE",
+    headers,
   });
   const json = await parseJsonSafe(response);
 
@@ -105,16 +108,14 @@ export async function deleteWish(uid, wishId) {
 /**
  * Get attendance and family headcount statistics
  * @param {string} uid - Invitation UID
- * @param {string} [key] - Optional per-invitation stats access key
+ * @param {string} [key] - Optional per-invitation stats access key (sent via X-Stats-Key header)
  * @returns {Promise<object>} Response with stats data
  */
 export async function fetchAttendanceStats(uid, key) {
   const url = new URL(`${API_URL}/api/${uid}/stats`, window.location.origin);
-  if (key) {
-    url.searchParams.set("key", key);
-  }
+  const headers = key ? { "X-Stats-Key": key } : undefined;
 
-  const response = await fetch(url);
+  const response = await fetch(url, { headers });
   const json = await parseJsonSafe(response);
 
   if (!response.ok) {
@@ -134,14 +135,12 @@ export async function fetchHostGuests(uid, options = {}) {
   const url = new URL(`${API_URL}/api/${uid}/guests`, window.location.origin);
   url.searchParams.set("limit", String(limit));
   url.searchParams.set("offset", String(offset));
-  if (key) {
-    url.searchParams.set("key", key);
-  }
   if (status) {
     url.searchParams.set("status", status);
   }
+  const headers = key ? { "X-Stats-Key": key } : undefined;
 
-  const response = await fetch(url);
+  const response = await fetch(url, { headers });
   const json = await parseJsonSafe(response);
 
   if (!response.ok) {

@@ -1,5 +1,6 @@
 // Invitation Feature - Core invitation display and state management
-export { InvitationProvider, useInvitation } from "./invitation-context";
+export { InvitationProvider } from "./invitation-context";
+export { useInvitation } from "./use-invitation";
 export { useConfig } from "./hooks/use-config";
 export {
   BACKGROUND_IMAGES,
