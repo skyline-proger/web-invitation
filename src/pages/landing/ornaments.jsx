@@ -280,3 +280,180 @@ export function TumarBorderStrip({
     </svg>
   );
 }
+
+export function OfferBraceVertical({
+  className = "w-full h-full",
+  color = "#D8B772",
+}) {
+  return (
+    <div className={`relative ${className}`} aria-hidden="true">
+      <svg
+        viewBox="0 0 48 400"
+        preserveAspectRatio="none"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="block w-full h-full"
+      >
+        <line
+          x1="0"
+          y1="200"
+          x2="12"
+          y2="200"
+          stroke={color}
+          strokeWidth="1.2"
+          strokeOpacity="0.65"
+          vectorEffect="non-scaling-stroke"
+        />
+        <path
+          d="M45 12 C33 12 29 20 29 40 V170 C29 188 22 197 12 200 C22 203 29 212 29 230 V360 C29 380 33 388 45 388"
+          stroke={color}
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+        <path
+          d="M45 20 C37 20 34 26 34 42 V172 C34 186 28 195 20 200 C28 205 34 214 34 228 V358 C34 374 37 380 45 380"
+          stroke={color}
+          strokeWidth="0.8"
+          strokeOpacity="0.38"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+
+      {/* Non-distorted center apex Kazakh tumar finial */}
+      <svg
+        viewBox="0 0 18 18"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4"
+        style={{ left: "25%" }}
+      >
+        <path
+          d="M2 9 L9 2.5 L16 9 L9 15.5 Z"
+          fill="#0E3A30"
+          stroke={color}
+          strokeWidth="1.25"
+        />
+        <path
+          d="M2 9 L9 2.5 L16 9 L9 15.5 Z"
+          fill={color}
+          fillOpacity="0.14"
+        />
+        <path d="M5.5 9 L9 5.75 L12.5 9 L9 12.25 Z" fill={color} />
+      </svg>
+
+      {/* Non-distorted top & bottom arm diamond caps */}
+      <svg
+        viewBox="0 0 8 8"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="pointer-events-none absolute translate-x-1/2 -translate-y-1/2 w-2 h-2"
+        style={{ top: "3%", right: "6.25%" }}
+      >
+        <path d="M4 0.8 L7.2 4 L4 7.2 L0.8 4 Z" fill={color} />
+      </svg>
+      <svg
+        viewBox="0 0 8 8"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="pointer-events-none absolute translate-x-1/2 translate-y-1/2 w-2 h-2"
+        style={{ bottom: "3%", right: "6.25%" }}
+      >
+        <path d="M4 0.8 L7.2 4 L4 7.2 L0.8 4 Z" fill={color} />
+      </svg>
+    </div>
+  );
+}
+
+export function OfferBraceHorizontal({
+  className = "w-full h-9",
+  color = "#D8B772",
+}) {
+  return (
+    <div
+      className={`relative w-full max-w-full overflow-hidden ${className}`}
+      aria-hidden="true"
+    >
+      <svg
+        viewBox="0 0 360 36"
+        preserveAspectRatio="none"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="block w-full h-full"
+      >
+        <line
+          x1="180"
+          y1="0"
+          x2="180"
+          y2="9"
+          stroke={color}
+          strokeWidth="1.2"
+          strokeOpacity="0.65"
+          vectorEffect="non-scaling-stroke"
+        />
+        <path
+          d="M12 31 C12 22 19 19 36 19 H152 C168 19 176 15 180 9 C184 15 192 19 208 19 H324 C341 19 348 22 348 31"
+          stroke={color}
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+        <path
+          d="M18 31 C18 25 24 23 37 23 H153 C167 23 175 19.5 180 14.5 C185 19.5 193 23 207 23 H323 C336 23 342 25 342 31"
+          stroke={color}
+          strokeWidth="0.8"
+          strokeOpacity="0.38"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+
+      {/* Non-distorted center apex Kazakh tumar finial */}
+      <svg
+        viewBox="0 0 18 18"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4"
+        style={{ top: "25%" }}
+      >
+        <path
+          d="M9 2 L15.5 9 L9 16 L2.5 9 Z"
+          fill="#0E3A30"
+          stroke={color}
+          strokeWidth="1.25"
+        />
+        <path
+          d="M9 2 L15.5 9 L9 16 L2.5 9 Z"
+          fill={color}
+          fillOpacity="0.14"
+        />
+        <path d="M9 5.5 L12.25 9 L9 12.5 L5.75 9 Z" fill={color} />
+      </svg>
+
+      {/* Non-distorted left & right arm diamond caps */}
+      <svg
+        viewBox="0 0 8 8"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="pointer-events-none absolute -translate-x-1/2 translate-y-1/2 w-2 h-2"
+        style={{ left: "3.3333%", bottom: "13.8889%" }}
+      >
+        <path d="M4 0.8 L7.2 4 L4 7.2 L0.8 4 Z" fill={color} />
+      </svg>
+      <svg
+        viewBox="0 0 8 8"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="pointer-events-none absolute translate-x-1/2 translate-y-1/2 w-2 h-2"
+        style={{ right: "3.3333%", bottom: "13.8889%" }}
+      >
+        <path d="M4 0.8 L7.2 4 L4 7.2 L0.8 4 Z" fill={color} />
+      </svg>
+    </div>
+  );
+}
