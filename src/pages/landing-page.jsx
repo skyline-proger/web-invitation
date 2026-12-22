@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { motion } from "framer-motion";
 import {
+  ArrowDown,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
@@ -28,6 +29,8 @@ import {
 import {
   AtelierCorner,
   AtelierOyuDivider,
+  OfferBraceHorizontal,
+  OfferBraceVertical,
   ShanyraqCrest,
   TumarBorderStrip,
 } from "./landing/ornaments";
@@ -40,7 +43,7 @@ const FEATURE_ICONS = {
   music: Music,
   countdown: Timer,
   map: MapPin,
-  rsvp: Users,
+  guests: Users,
   wishes: Sparkles,
   excel: FileSpreadsheet,
 };
@@ -100,7 +103,6 @@ function LanguageToggle({ lang, onChange }) {
 const HERO_SLIDES = [
   {
     id: "kazakh-royal",
-    name: "Kazakh Royal",
     demoPath: "/demo-uzatu",
     activePillClass:
       "bg-[#0E3A30] text-[#FAF5EC] border-[#0E3A30] shadow-sm",
@@ -112,7 +114,6 @@ const HERO_SLIDES = [
   },
   {
     id: "classic-floral",
-    name: "Classic Floral",
     demoPath: "/demo",
     activePillClass: "bg-[#1A1E1C] text-white border-[#1A1E1C] shadow-sm",
     idlePillClass:
@@ -123,7 +124,6 @@ const HERO_SLIDES = [
   },
   {
     id: "minimal-editorial",
-    name: "Minimal Editorial",
     demoPath: "/demo-sundet",
     activePillClass:
       "bg-[#461B24] text-[#FDF7F2] border-[#461B24] shadow-sm",
@@ -135,12 +135,24 @@ const HERO_SLIDES = [
   },
 ];
 
-function HeroTriptychShowcase({ hint }) {
+function HeroTriptychShowcase({ hint, lang }) {
   const navigate = useNavigate();
   const trackRef = useRef(null);
   const slideRefs = useRef([]);
   const rafRef = useRef(null);
   const [activeSlide, setActiveSlide] = useState(0);
+  const templateMeta = Object.fromEntries(
+    SHOWCASE_TEMPLATES.map((t) => {
+      const tCopy = t[lang] || t.kz;
+      return [
+        t.id,
+        {
+          displayName: tCopy.displayName,
+          ariaLabel: `${tCopy.displayName} — ${tCopy.ctaDemo}`,
+        },
+      ];
+    })
+  );
 
   const syncActiveSlideFromScroll = useCallback(() => {
     const track = trackRef.current;
@@ -226,7 +238,7 @@ function HeroTriptychShowcase({ hint }) {
                   slideRefs.current[index] = el;
                 }}
                 to={slide.demoPath}
-                aria-label={`${slide.name} live demo`}
+                aria-label={templateMeta[slide.id].ariaLabel}
                 className={`snap-center shrink-0 w-[244px] block transition-all duration-300 ${
                   isActive ? "scale-100 opacity-100" : "scale-[0.94] opacity-80"
                 }`}
@@ -251,7 +263,7 @@ function HeroTriptychShowcase({ hint }) {
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                aria-label={slide.name}
+                aria-label={templateMeta[slide.id].displayName}
                 onClick={() => scrollToSlide(index)}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
                   isActive
@@ -277,7 +289,7 @@ function HeroTriptychShowcase({ hint }) {
                   isActive ? slide.activePillClass : slide.idlePillClass
                 }`}
               >
-                <span>{slide.name}</span>
+                <span>{templateMeta[slide.id].displayName}</span>
                 {isActive && (
                   <ArrowUpRight className={`w-3 h-3 ${slide.arrowClass}`} />
                 )}
@@ -292,7 +304,7 @@ function HeroTriptychShowcase({ hint }) {
         {/* Left Card: Classic Floral */}
         <Link
           to="/demo"
-          aria-label="Classic Floral live demo"
+          aria-label={templateMeta["classic-floral"].ariaLabel}
           className="w-[185px] -mr-10 translate-y-6 -rotate-6 hover:-rotate-2 hover:-translate-y-1 hover:z-30 transition-all duration-300 z-10"
         >
           <TemplatePreviewCard templateId="classic-floral" compact />
@@ -301,7 +313,7 @@ function HeroTriptychShowcase({ hint }) {
         {/* Center Elevated Card: Kazakh Royal */}
         <Link
           to="/demo-uzatu"
-          aria-label="Kazakh Royal live demo"
+          aria-label={templateMeta["kazakh-royal"].ariaLabel}
           className="relative z-20 w-[235px] hover:-translate-y-2 transition-transform duration-300"
         >
           <TemplatePreviewCard templateId="kazakh-royal" />
@@ -310,7 +322,7 @@ function HeroTriptychShowcase({ hint }) {
         {/* Right Card: Minimal Editorial */}
         <Link
           to="/demo-sundet"
-          aria-label="Minimal Editorial live demo"
+          aria-label={templateMeta["minimal-editorial"].ariaLabel}
           className="w-[185px] -ml-10 translate-y-6 rotate-6 hover:rotate-2 hover:-translate-y-1 hover:z-30 transition-all duration-300 z-10"
         >
           <TemplatePreviewCard templateId="minimal-editorial" compact />
@@ -325,7 +337,7 @@ function HeroTriptychShowcase({ hint }) {
             to={slide.demoPath}
             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${slide.desktopPillClass}`}
           >
-            <span>{slide.name}</span>
+            <span>{templateMeta[slide.id].displayName}</span>
             <ArrowUpRight className={`w-3 h-3 ${slide.arrowClass}`} />
           </Link>
         ))}
@@ -532,7 +544,7 @@ export default function ShowcaseLandingPage({
                 transition={{ duration: 0.75, delay: 0.15, ease: "easeOut" }}
                 className="lg:col-span-6 flex flex-col items-center w-full min-w-0"
               >
-                <HeroTriptychShowcase hint={copy.hero.triptychHint} />
+                <HeroTriptychShowcase hint={copy.hero.triptychHint} lang={lang} />
               </motion.div>
             </div>
           </div>
@@ -582,31 +594,35 @@ export default function ShowcaseLandingPage({
                     }`}
                   >
                     {/* Card Top Metadata */}
-                    <div className="flex items-center justify-between gap-2 mb-4">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4EDE0] border border-[#E0D2B8] text-[11px] font-semibold text-[#0E3A30]">
-                        {tCopy.styleBadge}
-                      </span>
-                      <span className="text-[10px] uppercase tracking-[0.18em] text-[#8A6A2C] font-semibold">
-                        {tCopy.tag}
-                      </span>
-                    </div>
+                    {template.featured ? (
+                      <div className="flex items-center justify-between gap-2 mb-4 h-7">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4EDE0] border border-[#E0D2B8] text-[11px] font-semibold text-[#0E3A30] whitespace-nowrap">
+                          {tCopy.styleBadge}
+                        </span>
+                        <span className="text-[10px] uppercase tracking-[0.18em] text-[#8A6A2C] font-semibold whitespace-nowrap">
+                          {tCopy.tag}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="hidden md:block mb-4 h-7" aria-hidden="true" />
+                    )}
 
                     {/* Interactive Phone Preview Frame */}
                     <Link
                       to={template.demoPath}
                       className="block mb-5 rounded-[28px] transition-transform duration-300 group-hover:-translate-y-1"
-                      aria-label={`${template.name} — ${tCopy.ctaDemo}`}
+                      aria-label={`${tCopy.displayName} — ${tCopy.ctaDemo}`}
                     >
                       <TemplatePreviewCard templateId={template.id} />
                     </Link>
 
                     {/* Title & Description */}
                     <div className="flex-1 space-y-2">
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                         <h3 className="font-royal text-3xl font-semibold text-[#0E3A30]">
-                          {template.name}
+                          {tCopy.displayName}
                         </h3>
-                        <span className="text-xs font-medium text-[#7A6A4B]">
+                        <span className="text-xs font-medium text-[#7A6A4B] shrink-0">
                           {tCopy.demoLabel}
                         </span>
                       </div>
@@ -657,14 +673,14 @@ export default function ShowcaseLandingPage({
           <TumarBorderStrip color="#D8B772" />
 
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(310px,4.4fr)_56px_minmax(0,7.6fr)] items-stretch gap-y-0 lg:gap-x-0">
               {/* Pricing Ceremonial Plaque */}
               <motion.div
                 initial={{ opacity: 0, y: 18 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6 }}
-                className="lg:col-span-5 relative rounded-[28px] bg-[#0A2C24]/90 border border-[#D8B772]/45 p-7 sm:p-8 shadow-[0_24px_56px_rgba(0,0,0,0.28)]"
+                className="lg:self-center relative rounded-[28px] bg-[#0A2C24]/90 border border-[#D8B772]/45 p-6 sm:p-8 shadow-[0_24px_56px_rgba(0,0,0,0.28)]"
               >
                 <AtelierCorner
                   position="tl"
@@ -677,20 +693,17 @@ export default function ShowcaseLandingPage({
                   className="pointer-events-none absolute bottom-3 right-3 w-7 h-7"
                 />
 
-                <span className="inline-block text-[11px] uppercase tracking-[0.24em] text-[#E5C989] font-semibold">
-                  {copy.offer.eyebrow}
-                </span>
-
-                <h2 className="mt-3 font-royal text-3xl sm:text-4xl font-semibold text-[#FAF5EC] leading-tight">
+                <h2 className="font-royal text-3xl sm:text-4xl lg:text-[40px] font-semibold text-[#FAF5EC] leading-[1.08]">
                   {copy.offer.title}
                 </h2>
 
-                <div className="my-6 py-5 border-y border-[#D8B772]/30 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="font-royal text-5xl sm:text-6xl font-bold text-[#F3D899] tabular-nums">
+                <div className="my-6 py-5 border-y border-[#D8B772]/30 flex flex-col gap-2.5">
+                  <span className="font-royal text-5xl sm:text-6xl font-bold text-[#F3D899] tabular-nums leading-none">
                     {copy.offer.price}
                   </span>
-                  <span className="text-xs sm:text-sm text-[#FAF5EC]/75">
-                    {copy.offer.priceNote}
+                  <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-[#FAF5EC]/85">
+                    <Clock className="w-4 h-4 text-[#E5C989] shrink-0" />
+                    <span>{copy.offer.priceNote}</span>
                   </span>
                 </div>
 
@@ -698,15 +711,55 @@ export default function ShowcaseLandingPage({
                   href={generalWhatsAppUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-4 px-6 rounded-full bg-[#E5C989] text-[#0B2A23] font-bold text-xs sm:text-sm uppercase tracking-[0.16em] flex items-center justify-center gap-2.5 hover:bg-[#F2DA9F] transition-colors shadow-lg"
+                  className="w-full py-4 px-4 sm:px-6 rounded-full bg-[#E5C989] text-[#0B2A23] font-bold text-xs sm:text-sm uppercase tracking-[0.12em] sm:tracking-[0.16em] flex items-center justify-center gap-2 sm:gap-2.5 hover:bg-[#F2DA9F] transition-colors shadow-lg text-center"
                 >
                   <WhatsAppIcon className="w-4 h-4" />
                   <span>{copy.offer.cta}</span>
                 </a>
+
+                <div className="mt-5 pt-4 border-t border-[#D8B772]/20 flex items-center justify-center lg:justify-between gap-2 text-xs sm:text-sm font-medium text-[#E5C989]">
+                  <span>{copy.offer.whatsIncludedCue}</span>
+                  <ArrowRight
+                    className="hidden lg:block w-4 h-4 text-[#E5C989] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <ArrowDown
+                    className="block lg:hidden w-4 h-4 text-[#E5C989] shrink-0"
+                    aria-hidden="true"
+                  />
+                </div>
               </motion.div>
 
+              {/* Desktop Vertical Calligraphic Brace (>= lg) */}
+              <div
+                aria-hidden="true"
+                className="hidden lg:flex items-stretch justify-center relative py-2"
+              >
+                <OfferBraceVertical
+                  className="w-full h-full"
+                  color="#D8B772"
+                />
+              </div>
+
+              {/* Mobile/Tablet Horizontal Calligraphic Brace (< lg) */}
+              <div
+                aria-hidden="true"
+                className="flex lg:hidden flex-col items-center pt-0 pb-2 px-2 w-full max-w-full overflow-hidden"
+              >
+                <span className="h-3.5 w-px bg-gradient-to-b from-[#D8B772]/55 to-[#D8B772]" />
+                <div className="inline-flex items-center justify-center px-4 py-1 rounded-full bg-[#0A2C24] border border-[#D8B772]/65 shadow-[0_6px_18px_rgba(0,0,0,0.22)]">
+                  <span className="font-royal text-base font-bold text-[#F3D899] tabular-nums leading-none tracking-wide">
+                    {copy.offer.price}
+                  </span>
+                </div>
+                <OfferBraceHorizontal
+                  className="w-full h-9"
+                  color="#D8B772"
+                />
+              </div>
+
               {/* 6 All-Inclusive Features Grid */}
-              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {copy.offer.features.map((feature, index) => {
                   const Icon = FEATURE_ICONS[feature.id] || Sparkles;
                   return (
@@ -716,7 +769,7 @@ export default function ShowcaseLandingPage({
                       whileInView={{ opacity: 1, y: 0 }}
                       viewport={{ once: true }}
                       transition={{ duration: 0.45, delay: index * 0.05 }}
-                      className="rounded-2xl bg-[#FAF5EC]/[0.06] border border-[#D8B772]/25 p-5 hover:border-[#D8B772]/55 transition-colors"
+                      className="flex flex-col rounded-2xl bg-[#FAF5EC]/[0.06] border border-[#D8B772]/25 p-5 hover:border-[#D8B772]/55 transition-colors"
                     >
                       <div className="w-10 h-10 rounded-xl bg-[#D8B772]/15 border border-[#D8B772]/40 flex items-center justify-center text-[#E5C989] mb-3.5">
                         <Icon className="w-5 h-5" />
@@ -724,7 +777,7 @@ export default function ShowcaseLandingPage({
                       <h3 className="font-royal text-2xl font-semibold text-[#FAF5EC]">
                         {feature.title}
                       </h3>
-                      <p className="mt-1.5 text-xs sm:text-sm text-[#FAF5EC]/75 leading-relaxed">
+                      <p className="mt-1.5 text-xs sm:text-sm text-[#FAF5EC]/80 leading-relaxed">
                         {feature.desc}
                       </p>
                     </motion.div>
@@ -779,7 +832,7 @@ export default function ShowcaseLandingPage({
                 <div className="pt-3">
                   <Link
                     to="/demo/stats"
-                    className="inline-flex items-center gap-2.5 px-7 py-4 rounded-full bg-[#0E3A30] text-[#FAF5EC] border border-[#C8A45D]/50 text-xs sm:text-sm font-semibold uppercase tracking-[0.16em] shadow-[0_14px_34px_rgba(14,58,48,0.2)] hover:bg-[#144E40] transition-all"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 sm:gap-2.5 px-5 sm:px-7 py-4 rounded-full bg-[#0E3A30] text-[#FAF5EC] border border-[#C8A45D]/50 text-xs sm:text-sm font-semibold uppercase tracking-[0.12em] sm:tracking-[0.16em] shadow-[0_14px_34px_rgba(14,58,48,0.2)] hover:bg-[#144E40] transition-all text-center"
                   >
                     <BarChart3 className="w-4 h-4 text-[#E5C989]" />
                     <span>{copy.stats.cta}</span>
@@ -917,7 +970,7 @@ export default function ShowcaseLandingPage({
                     href={generalWhatsAppUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2.5 px-8 py-4 rounded-full bg-[#E5C989] text-[#0B2A23] text-xs sm:text-sm font-bold uppercase tracking-[0.16em] hover:bg-[#F3DC9F] transition-colors shadow-xl"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 sm:gap-2.5 px-5 sm:px-8 py-4 rounded-full bg-[#E5C989] text-[#0B2A23] text-xs sm:text-sm font-bold uppercase tracking-[0.12em] sm:tracking-[0.16em] hover:bg-[#F3DC9F] transition-colors shadow-xl text-center"
                   >
                     <WhatsAppIcon className="w-4 h-4" />
                     <span>{copy.closing.cta}</span>
@@ -940,30 +993,15 @@ export default function ShowcaseLandingPage({
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[#4D5652]">
-            <Link
-              to="/demo-uzatu"
-              className="hover:text-[#0E3A30] transition-colors"
-            >
-              Kazakh Royal
-            </Link>
-            <Link
-              to="/demo"
-              className="hover:text-[#0E3A30] transition-colors"
-            >
-              Classic Floral
-            </Link>
-            <Link
-              to="/demo-sundet"
-              className="hover:text-[#0E3A30] transition-colors"
-            >
-              Minimal Editorial
-            </Link>
-            <Link
-              to="/demo/stats"
-              className="hover:text-[#0E3A30] transition-colors"
-            >
-              {copy.footer.statsLink}
-            </Link>
+            {SHOWCASE_TEMPLATES.map((template) => (
+              <Link
+                key={template.id}
+                to={template.demoPath}
+                className="hover:text-[#0E3A30] transition-colors"
+              >
+                {(template[lang] || template.kz).displayName}
+              </Link>
+            ))}
             <a
               href={generalWhatsAppUrl}
               target="_blank"

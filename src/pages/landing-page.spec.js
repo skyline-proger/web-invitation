@@ -88,16 +88,33 @@ describe("Showcase landing page & root routing", () => {
       expect(ruHtml).toContain(occasion);
     }
 
-    expect(kzHtml).toContain("Ұлттық стиль");
-    expect(kzHtml).toContain("Классикалық стиль");
-    expect(kzHtml).toContain("Заманауи стиль");
+    expect(kzHtml).toContain("Ұлттық");
+    expect(kzHtml).toContain("Классик");
+    expect(kzHtml).toContain("Минимализм");
+    expect(kzHtml).toContain("Хит продаж");
+    expect(kzHtml).toContain("Қонақ саны");
+    expect(kzHtml).toContain("Қонақтар кестесі (Excel)");
+    expect(kzHtml).toContain("Тұрақты баға — қосымша төлемсіз");
+    expect(kzHtml).toContain("Шақыру үлгісіне не кіреді?");
+    expect(kzHtml).toContain("Статистика шаблонын көру");
     expect(kzHtml).toContain("ҚАЗ");
     expect(kzHtml).toContain("РУС");
 
-    expect(ruHtml).toContain("Национальный стиль");
-    expect(ruHtml).toContain("Заказать в WhatsApp");
-    expect(ruHtml).toContain("Открыть демо статистики");
+    expect(kzHtml).not.toContain("Классикалық стиль");
+    expect(kzHtml).not.toContain("Заманауи стиль");
+    expect(kzHtml).not.toContain("бір реттік төлем");
 
+    expect(ruHtml).toContain("Национальный");
+    expect(ruHtml).toContain("Классик");
+    expect(ruHtml).toContain("Минимализм");
+    expect(ruHtml).toContain("Кол-во гостей");
+    expect(ruHtml).toContain("Таблица гостей (Excel)");
+    expect(ruHtml).toContain("Фиксированная цена без доплат");
+    expect(ruHtml).toContain("Заказать в WhatsApp");
+    expect(ruHtml).toContain("Открыть шаблон статистики");
+
+    expect(kzHtml).not.toMatch(/RSVP|тірі үлгі/i);
+    expect(ruHtml).not.toMatch(/RSVP|тірі үлгі/i);
     expect(kzHtml).not.toMatch(/дұға|дұа|Қадірлі қонақтар!/i);
     expect(ruHtml).not.toMatch(/дұға|дұа|Қадірлі қонақтар!/i);
   });

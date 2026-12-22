@@ -287,15 +287,15 @@ export function StatsDashboardPreview({ copy }) {
       </div>
 
       {/* KPI Row */}
-      <div className="grid grid-cols-3 gap-2.5 my-4">
-        <div className="rounded-2xl bg-[#0E3A30] text-[#FAF5EC] p-3.5">
-          <div className="flex items-center justify-between text-[#E5C989]">
-            <Users className="w-3.5 h-3.5" />
-            <span className="text-[10px] uppercase tracking-wider opacity-80">
-              RSVP
+      <div className="grid grid-cols-3 gap-2 sm:gap-2.5 my-4">
+        <div className="rounded-2xl bg-[#0E3A30] text-[#FAF5EC] p-2.5 sm:p-3.5 min-w-0">
+          <div className="flex items-center justify-between gap-1 text-[#E5C989]">
+            <Users className="w-3.5 h-3.5 shrink-0" />
+            <span className="text-[9px] sm:text-[10px] uppercase tracking-normal sm:tracking-wider opacity-80 truncate">
+              {copy.kpiBadge}
             </span>
           </div>
-          <p className="mt-2 font-royal text-3xl font-semibold leading-none tabular-nums">
+          <p className="mt-2 font-royal text-2xl sm:text-3xl font-semibold leading-none tabular-nums">
             16
           </p>
           <p className="mt-1 text-[10px] text-[#FAF5EC]/75 truncate">
@@ -303,11 +303,11 @@ export function StatsDashboardPreview({ copy }) {
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[#F6F0E4] border border-[#E7DCC7] p-3.5">
+        <div className="rounded-2xl bg-[#F6F0E4] border border-[#E7DCC7] p-2.5 sm:p-3.5 min-w-0">
           <p className="text-[10px] uppercase tracking-wider text-[#7A6A4B] font-semibold truncate">
             {copy.kpiAdults}
           </p>
-          <p className="mt-2 font-royal text-3xl font-semibold text-[#17211E] leading-none tabular-nums">
+          <p className="mt-2 font-royal text-2xl sm:text-3xl font-semibold text-[#17211E] leading-none tabular-nums">
             12
           </p>
           <p className="mt-1 text-[10px] text-emerald-700 font-medium">
@@ -315,11 +315,11 @@ export function StatsDashboardPreview({ copy }) {
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[#F6F0E4] border border-[#E7DCC7] p-3.5">
+        <div className="rounded-2xl bg-[#F6F0E4] border border-[#E7DCC7] p-2.5 sm:p-3.5 min-w-0">
           <p className="text-[10px] uppercase tracking-wider text-[#7A6A4B] font-semibold truncate">
             {copy.kpiChildren}
           </p>
-          <p className="mt-2 font-royal text-3xl font-semibold text-[#17211E] leading-none tabular-nums">
+          <p className="mt-2 font-royal text-2xl sm:text-3xl font-semibold text-[#17211E] leading-none tabular-nums">
             4
           </p>
           <p className="mt-1 text-[10px] text-[#7A6A4B] font-medium">
